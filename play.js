@@ -5,7 +5,7 @@
   window.addEventListener("beforeunload", (event) => {
     if (!window.ONLINEBAKA_GAME_ACTIVE) return;
     event.preventDefault();
-    event.returnValue = "";
+    event.returnValue = "対局中です。ページを再読み込みすると試合が中断されます。";
   });
 
   const MODES = {
