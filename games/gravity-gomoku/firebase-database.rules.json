@@ -54,6 +54,39 @@
             }
           }
         }
+      },
+      "three-way-gomoku": {
+        "rooms": {
+          ".read": true,
+          "$roomCode": {
+            ".write": "auth != null",
+            ".validate": "newData.hasChildren(['code', 'peerId', 'status', 'players', 'maxPlayers', 'createdAt', 'lastSeen'])",
+            "code": {
+              ".validate": "newData.isString() && newData.val() === $roomCode"
+            },
+            "peerId": {
+              ".validate": "newData.isString()"
+            },
+            "status": {
+              ".validate": "newData.val() === 'waiting'"
+            },
+            "players": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 2"
+            },
+            "maxPlayers": {
+              ".validate": "newData.isNumber() && newData.val() === 3"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "lastSeen": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
       }
     }
   }
