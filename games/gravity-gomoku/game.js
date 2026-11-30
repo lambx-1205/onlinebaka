@@ -956,13 +956,13 @@
   }
 
   function easeOutCubic(progress) {
-    return 1 - Math.pow(1 - progress, 3);
+    return 1 - Math.pow(1 - progress, 4);
   }
 
   function easeInOutCubic(progress) {
     return progress < 0.5
-      ? 4 * progress * progress * progress
-      : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+      ? 16 * Math.pow(progress, 5)
+      : 1 - Math.pow(-2 * progress + 2, 5) / 2;
   }
 
   // Web Animations APIに依存せず、requestAnimationFrameで描画する。
@@ -1070,7 +1070,7 @@
       actionLayer.appendChild(stone);
 
       const landingDistance = (row + 1) * cellHeight;
-      animateFrames(680, (progress) => {
+      animateFrames(820, (progress) => {
         const fallProgress = progress < 0.82
           ? 0.82 * easeOutCubic(progress / 0.82)
           : 0.82 + 0.18 * easeOutCubic((progress - 0.82) / 0.18);
@@ -1100,7 +1100,7 @@
           rotationLayer.appendChild(makeMovingStone(color, row, col, cellWidth, cellHeight));
         }
 
-        animateFrames(420, (progress) => {
+        animateFrames(560, (progress) => {
           const angle = actionEvent.direction * 90 * easeInOutCubic(progress);
           rotationLayer.style.transform = "rotate(" + angle + "deg)";
         }).then(() => {
@@ -1134,7 +1134,7 @@
             stone.style.transform = "translate3d(0, 0, 0)";
             fallingLayer.appendChild(stone);
 
-            const duration = distance > 0 ? Math.min(760, 240 + distance * 34) : 0;
+            const duration = distance > 0 ? Math.min(980, 300 + distance * 42) : 0;
             if (duration > 0) longestDuration = Math.max(longestDuration, duration);
             fallingStones.push({ stone, distance, duration });
           });
