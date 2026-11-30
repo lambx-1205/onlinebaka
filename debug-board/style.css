@@ -1,4 +1,4 @@
-:root { --debug-wood: #d9b77f; --debug-line: rgba(105, 76, 45, .66); }
+:root { --debug-wood: #d9b77f; --debug-line: rgba(95, 67, 38, .76); }
 .debug-shell { width: min(100% - 64px, 1120px); }
 .debug-back { color: var(--muted); font-size: 12px; transition: color .15s ease; }
 .debug-back:hover { color: var(--text); }
@@ -18,10 +18,10 @@
 .debug-cell.white::after { opacity: 1; transform: scale(1); background: radial-gradient(circle at 32% 27%, #fff 0, #f4f0e8 48%, #c8c4bc 100%); box-shadow: 1px 2px 3px rgba(42,24,8,.45); }
 .debug-cell:focus-visible { outline: 2px solid #e17d42; outline-offset: -2px; }
 .debug-grid { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.debug-grid path { fill: none; stroke: var(--debug-line); stroke-width: 1.6; stroke-linecap: square; vector-effect: non-scaling-stroke; shape-rendering: geometricPrecision; }
+.debug-grid path { fill: none; stroke: var(--debug-line); stroke-width: 2.1; stroke-linecap: square; vector-effect: non-scaling-stroke; shape-rendering: geometricPrecision; }
 .debug-grid.is-hidden { display: none; }
-.debug-board[data-line-width="thin"] .debug-grid path { stroke-width: .8; }
-.debug-board[data-line-width="thick"] .debug-grid path { stroke-width: 2.2; }
+.debug-board[data-line-width="thin"] .debug-grid path { stroke-width: 1.1; }
+.debug-board[data-line-width="thick"] .debug-grid path { stroke-width: 2.8; }
 .debug-instruction { margin: 12px 2px 0; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .debug-panel { padding: 18px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
 .debug-panel-section + .debug-panel-section { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
