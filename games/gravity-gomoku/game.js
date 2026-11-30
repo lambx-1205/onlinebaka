@@ -1330,10 +1330,7 @@
       $("rematch-button").textContent = role === "host" ? "もう一局" : "再戦を申し込む";
     }
 
-    if (connected) {
-      $("connection-dot").style.background = "#80ae87";
-      $("connection-label").textContent = isSpectator ? "SPECTATING" : "CONNECTED";
-    }
+    updateConnectionIndicator();
     updateClock();
   }
 
