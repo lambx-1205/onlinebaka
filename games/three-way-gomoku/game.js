@@ -337,6 +337,19 @@
     return gameState ? JSON.parse(JSON.stringify(gameState)) : null;
   }
 
+  function onConnectionOpen(connection, callback) {
+    let handled = false;
+    const run = () => {
+      if (handled || !connection || !connection.open) return;
+      handled = true;
+      callback();
+    };
+    connection.on("open", run);
+    // PeerJS may deliver an already-open DataConnection to the peer event handler.
+    // Check its current state as well as listening for the event.
+    if (connection && connection.open) window.setTimeout(run, 0);
+  }
+
   function sendTo(connection, message) {
     if (!connection || !connection.open) return false;
     try {
@@ -455,7 +468,7 @@
   }
 
   function rejectConnection(incoming, reason) {
-    incoming.on("open", () => {
+    onConnectionOpen(incoming, () => {
       sendTo(incoming, { type: "rejected", reason });
       window.setTimeout(() => incoming.close(), 180);
     });
@@ -476,7 +489,8 @@
 
       playerConnections.set(incoming, availableSeat);
       incoming.on("data", (message) => handleHostPlayerMessage(message, incoming));
-      incoming.on("open", () => {
+      onConnectionOpen(incoming, () => {
+        if (!playerConnections.has(incoming)) return;
         sendTo(incoming, {
           type: "assigned",
           role: "player",
@@ -502,7 +516,8 @@
     const spectatorId = incoming.peer || ("spectator-" + Math.random().toString(36).slice(2));
     spectatorConnections.set(spectatorId, incoming);
 
-    incoming.on("open", () => {
+    onConnectionOpen(incoming, () => {
+      if (!spectatorConnections.has(spectatorId)) return;
       sendTo(incoming, { type: "assigned", role: "spectator" });
       updateWaitingAudience(getOpenSpectatorCount());
       if (gameState) {
@@ -618,10 +633,10 @@
         metadata: { mode: role === "spectator" ? "spectator" : "player" }
       });
 
-      playerConnection.on("open", () => {
+      onConnectionOpen(playerConnection, () => {
         $("waiting-status").textContent = role === "spectator"
           ? "観戦席に接続しました。"
-          : "参加枠を確認しています…";
+          : "接続しました。3人そろうと開始します。";
       });
       playerConnection.on("data", handleClientMessage);
       playerConnection.on("close", handleClientDisconnect);
