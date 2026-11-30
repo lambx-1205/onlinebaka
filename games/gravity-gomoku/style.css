@@ -435,3 +435,50 @@ main { flex: 1; }
     grid-template-columns: 1fr 1fr;
   }
 }
+
+
+/* Gravity and turn-based action feedback */
+.cell.animate-drop::after {
+  animation: gravity-stone-drop .46s cubic-bezier(.18,.7,.25,1) both;
+}
+.cell.animate-shift::after {
+  animation: gravity-stone-shift .42s cubic-bezier(.2,.72,.24,1) both;
+}
+@keyframes gravity-stone-drop {
+  from {
+    opacity: .72;
+    transform: translateY(var(--drop-start)) scale(.92);
+  }
+  72% {
+    opacity: 1;
+    transform: translateY(3px) scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes gravity-stone-shift {
+  from {
+    opacity: 1;
+    transform: translate(var(--shift-x), var(--shift-y)) scale(1);
+  }
+  78% {
+    transform: translate(0, 0) scale(1.04);
+  }
+  to {
+    transform: translate(0, 0) scale(1);
+  }
+}
+.turn-copy strong {
+  line-height: 1.45;
+}
+.cell:disabled {
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cell.animate-drop::after,
+  .cell.animate-shift::after {
+    animation-duration: .01ms;
+  }
+}
