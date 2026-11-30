@@ -30,6 +30,7 @@
   let connected = false;
   let gameState = null;
   let spectatorCount = 0;
+  let currentPlayerCount = 1;
   let tickerId = null;
   let localCountdownEndsAt = null;
   let localGameStartedAt = null;
@@ -80,8 +81,8 @@
   }
 
   function updateWaitingPlayers(count) {
-    const total = Number.isFinite(count) ? count : getPlayerCount();
-    $("waiting-player-count").textContent = total + " / 3 人";
+    currentPlayerCount = Number.isFinite(count) ? count : getPlayerCount();
+    $("waiting-player-count").textContent = currentPlayerCount + " / 3 人";
   }
 
   function updateWaitingAudience(count) {
@@ -749,6 +750,8 @@
 
   function beginRound() {
     if (role !== "host" || getPlayerCount() < 3) return;
+    connected = true;
+    updateWaitingPlayers(getPlayerCount());
     gameState = makeCountdownState();
     rematchVotes.clear();
     hasRequestedRematch = false;
@@ -963,7 +966,7 @@
     const resultPanel = $("result-panel");
     resultPanel.hidden = !isFinished;
     $("rematch-button").hidden = isSpectator;
-    $("rematch-button").disabled = hasRequestedRematch || getPlayerCount() < 3;
+    $("rematch-button").disabled = hasRequestedRematch || currentPlayerCount < 3;
     if (isFinished) {
       if (gameState.status === "draw") {
         $("result-title").textContent = "引き分け";
