@@ -8,6 +8,15 @@
   const ROOM_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
   const $ = (id) => document.getElementById(id);
+  const ROOM_DIRECTORY_PATH = "onlinebaka/fast-gomoku/rooms";
+  const ROOM_STALE_MS = 120000;
+  let firebaseDb = null;
+  let roomDirectoryRef = null;
+  let directoryReady = false;
+  let ownRoomRef = null;
+  let ownRoomCode = "";
+  let roomHeartbeatId = null;
+
   const views = {
     home: $("home-view"),
     waiting: $("waiting-view"),
@@ -38,6 +47,177 @@
 
   function setMenuError(message) {
     $("menu-error").textContent = message || "";
+  }
+
+  function setRoomListStatus(message) {
+    $("room-list-status").textContent = message;
+  }
+
+  function renderRoomList(snapshot) {
+    const roomList = $("room-list");
+    const rooms = [];
+    const now = Date.now();
+
+    snapshot.forEach((child) => {
+      const data = child.val() || {};
+      const code = String(data.code || child.key || "").toUpperCase();
+      const lastSeen = Number(data.lastSeen || 0);
+      if (
+        data.status === "waiting" &&
+        /^[A-HJ-NP-Z2-9]{6}$/.test(code) &&
+        lastSeen > 0 &&
+        now - lastSeen < ROOM_STALE_MS
+      ) {
+        rooms.push({
+          code,
+          createdAt: Number(data.createdAt || 0)
+        });
+      } else if (data.status === "waiting" && lastSeen > 0 && now - lastSeen >= ROOM_STALE_MS) {
+        child.ref.remove().catch(() => {});
+      }
+    });
+
+    rooms.sort((a, b) => b.createdAt - a.createdAt);
+    $("room-list-count").textContent = String(rooms.length);
+    roomList.replaceChildren();
+
+    if (rooms.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "room-list-empty";
+      empty.textContent = "現在募集中の部屋はありません";
+      roomList.appendChild(empty);
+      setRoomListStatus("募集中の部屋ができると、ここに表示されます。");
+      return;
+    }
+
+    rooms.forEach((room) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "room-entry";
+      button.dataset.roomCode = room.code;
+
+      const code = document.createElement("span");
+      code.className = "room-entry-code";
+      code.textContent = room.code;
+
+      const status = document.createElement("span");
+      status.className = "room-entry-status";
+      status.textContent = "募集中";
+
+      const arrow = document.createElement("span");
+      arrow.className = "room-entry-arrow";
+      arrow.setAttribute("aria-hidden", "true");
+      arrow.textContent = "↗";
+
+      button.append(code, status, arrow);
+      roomList.appendChild(button);
+    });
+
+    setRoomListStatus("部屋を選択して参加");
+  }
+
+  function initializeRoomDirectory() {
+    const config = window.ONLINEBAKA_FIREBASE_CONFIG;
+    const configReady = config &&
+      typeof config === "object" &&
+      config.apiKey &&
+      !String(config.apiKey).includes("YOUR_") &&
+      config.projectId &&
+      !String(config.projectId).includes("YOUR_") &&
+      config.databaseURL &&
+      !String(config.databaseURL).includes("YOUR_") &&
+      config.appId &&
+      !String(config.appId).includes("YOUR_");
+
+    if (!window.firebase || !configReady) {
+      setRoomListStatus("Firebase設定待ち：firebase-config.js を設定してください。");
+      return;
+    }
+
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(config);
+      firebase.auth().signInAnonymously().then(() => {
+        firebaseDb = firebase.database();
+        roomDirectoryRef = firebaseDb.ref(ROOM_DIRECTORY_PATH);
+        directoryReady = true;
+        roomDirectoryRef.on(
+          "value",
+          renderRoomList,
+          (error) => {
+            console.error("Room directory read failed:", error);
+            setRoomListStatus("部屋一覧を読み込めません。FirebaseのDatabase Rulesを確認してください。");
+          }
+        );
+        if (role === "host" && peer && !playerConnection) registerOwnRoom();
+      }).catch((error) => {
+        console.error("Firebase anonymous sign-in failed:", error);
+        setRoomListStatus("部屋一覧に接続できません。Firebaseの匿名認証設定を確認してください。");
+      });
+    } catch (error) {
+      console.error("Firebase initialization failed:", error);
+      setRoomListStatus("Firebase設定を確認してください。");
+    }
+  }
+
+  async function registerOwnRoom() {
+    if (!directoryReady || role !== "host" || !peer || !roomCode || playerConnection) return;
+    if (ownRoomRef && ownRoomCode === roomCode) {
+      ownRoomRef.update({ lastSeen: firebase.database.ServerValue.TIMESTAMP }).catch(() => {});
+      return;
+    }
+
+    removeOwnRoomListing();
+    const ref = roomDirectoryRef.child(roomCode);
+    ownRoomRef = ref;
+    ownRoomCode = roomCode;
+
+    try {
+      await ref.onDisconnect().remove();
+      await ref.set({
+        code: roomCode,
+        peerId: peerRoomId(roomCode),
+        status: "waiting",
+        createdAt: firebase.database.ServerValue.TIMESTAMP,
+        lastSeen: firebase.database.ServerValue.TIMESTAMP
+      });
+
+      if (role !== "host" || ownRoomRef !== ref || playerConnection) {
+        await ref.remove().catch(() => {});
+        return;
+      }
+
+      if (roomHeartbeatId) window.clearInterval(roomHeartbeatId);
+      roomHeartbeatId = window.setInterval(() => {
+        if (ownRoomRef === ref) {
+          ref.update({ lastSeen: firebase.database.ServerValue.TIMESTAMP }).catch((error) => {
+            console.warn("Room heartbeat failed:", error);
+          });
+        }
+      }, 15000);
+      $("waiting-status").textContent = "部屋一覧にも募集中として表示中です。";
+    } catch (error) {
+      console.error("Room registration failed:", error);
+      setRoomListStatus("部屋一覧への登録に失敗しました。FirebaseのDatabase Rulesを確認してください。");
+      if (ownRoomRef === ref) {
+        ownRoomRef = null;
+        ownRoomCode = "";
+      }
+    }
+  }
+
+  function removeOwnRoomListing() {
+    if (roomHeartbeatId) {
+      window.clearInterval(roomHeartbeatId);
+      roomHeartbeatId = null;
+    }
+    const ref = ownRoomRef;
+    ownRoomRef = null;
+    ownRoomCode = "";
+    if (!ref) return;
+
+    ref.onDisconnect().cancel()
+      .catch(() => {})
+      .then(() => ref.remove().catch(() => {}));
   }
 
   function makeRoomCode() {
@@ -150,6 +330,7 @@
   }
 
   function cleanUp() {
+    removeOwnRoomListing();
     connected = false;
     gameState = null;
     role = null;
@@ -219,6 +400,7 @@
       playerConnection = incoming;
       incoming.on("data", handleHostPlayerMessage);
       incoming.on("open", () => {
+        removeOwnRoomListing();
         connected = true;
         gameState = makeCountdownState();
         localCountdownEndsAt = gameState.countdownEndsAt;
@@ -274,6 +456,7 @@
     } else {
       broadcastLobby();
     }
+    if (role === "host" && peer) registerOwnRoom();
     $("connection-label").textContent = "PLAYER DISCONNECTED";
     $("connection-dot").style.background = "#e37d70";
   }
@@ -300,6 +483,7 @@
     peer.on("open", () => {
       $("waiting-status").textContent = "コードを友達に送ってください。";
       updateWaitingAudience(0);
+      registerOwnRoom();
     });
 
     peer.on("connection", handleIncomingConnection);
@@ -686,6 +870,30 @@
 
   $("create-room-button").addEventListener("click", startHost);
 
+  $("room-list").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-room-code]");
+    if (!button) return;
+    setMenuError("");
+    joinRoom(button.dataset.roomCode, "player");
+  });
+
+  $("refresh-rooms-button").addEventListener("click", () => {
+    if (!roomDirectoryRef) {
+      setRoomListStatus("Firebase設定待ち：firebase-config.js を設定してください。");
+      return;
+    }
+    $("refresh-rooms-button").disabled = true;
+    roomDirectoryRef.once("value")
+      .then(renderRoomList)
+      .catch((error) => {
+        console.error("Room refresh failed:", error);
+        setRoomListStatus("部屋一覧を更新できませんでした。");
+      })
+      .finally(() => {
+        $("refresh-rooms-button").disabled = false;
+      });
+  });
+
   $("join-form").addEventListener("submit", (event) => {
     event.preventDefault();
     setMenuError("");
@@ -725,4 +933,5 @@
 
   createBoard();
   showView("home");
+  initializeRoomDirectory();
 })();
