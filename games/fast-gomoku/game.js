@@ -457,7 +457,10 @@
     $("connection-label").textContent = "DISCONNECTED";
     $("connection-dot").style.background = "#e37d70";
     if (views.game.hidden) {
-      $("waiting-status").textContent = "接続が切れました。部屋コードを確認して入り直してください。";
+      const waitingText = $("waiting-status").textContent;
+      if (!waitingText.includes("対戦枠は埋まっています")) {
+        $("waiting-status").textContent = "接続が切れました。部屋コードを確認して入り直してください。";
+      }
     } else {
       $("game-notice").textContent = "通信が切断されました。ページを退出して入り直してください。";
       render();
@@ -656,7 +659,7 @@
 
     const resultPanel = $("result-panel");
     resultPanel.hidden = !isFinished;
-    $("rematch-button").hidden = isSpectator;
+    $("rematch-button").hidden = isSpectator || (role === "host" && !(playerConnection && playerConnection.open));
     if (isFinished) {
       if (gameState.status === "draw") {
         $("result-title").textContent = "引き分け";
