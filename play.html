@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101112">
+  <meta name="description" content="onlinebaka 五目並べ">
+  <title>五目並べ | onlinebaka</title>
+  <link rel="stylesheet" href="css/update-history.css">
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; min-height: 100vh; background: #101112; color: #f1f0ec; font-family: Inter, "Helvetica Neue", Arial, "Noto Sans JP", sans-serif; }
+    #play-root { min-height: 100vh; }
+    .play-loader { width: min(100% - 40px, 620px); margin: 12vh auto 0; padding: 24px; border: 1px solid #303438; border-radius: 9px; background: #191b1d; }
+    .play-loader h1 { margin: 0 0 8px; font-size: 18px; }
+    .play-loader p { margin: 0; color: #858b8d; font-size: 12px; line-height: 1.7; }
+    .play-loader a { color: #d6a879; }
+  </style>
+  <script src="./play.js" defer></script>
+</head>
+<body>
+  <main id="play-root">
+    <section class="play-loader" role="status">
+      <h1>ゲームを準備しています</h1>
+      <p>選択されたモードの画面と通信機能を読み込んでいます。</p>
+    </section>
+  </main>
+</body>
+</html>
