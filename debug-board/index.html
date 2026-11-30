@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101112">
+  <meta name="description" content="碁盤の格子・石の表示を確認するデバッグ用ページ">
+  <title>デバッグ碁盤 | onlinebaka</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/update-history.css">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./debug.js" defer></script>
+</head>
+<body>
+  <div class="site-shell debug-shell">
+    <header class="site-header">
+      <a class="wordmark" href="../index.html" aria-label="onlinebaka home">online<span>baka</span></a>
+      <a class="debug-back" href="../index.html">ゲーム一覧 <span aria-hidden="true">↗</span></a>
+    </header>
+    <main>
+      <section class="debug-heading">
+        <span class="section-label">DEBUG TOOL / GRID RENDERING</span>
+        <h1>デバッグ<span>碁盤</span></h1>
+        <p>格子の表示、線の太さ、碁石の位置をいつでも確認できます。</p>
+      </section>
+      <section class="debug-layout" aria-label="碁盤表示テスト">
+        <div class="debug-board-column">
+          <div class="debug-board-heading">
+            <span>15 × 15 GRID</span>
+            <span id="stone-total">0 STONES</span>
+          </div>
+          <div class="debug-board-frame">
+            <div class="debug-board" id="debug-board" role="grid" aria-label="デバッグ用15行15列の碁盤">
+              <svg class="debug-grid" id="debug-grid" viewBox="0 0 1400 1400" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+          </div>
+          <p class="debug-instruction">マスをクリックすると、黒 → 白 → 空 の順に切り替わります。</p>
+        </div>
+        <aside class="debug-panel">
+          <div class="debug-panel-section">
+            <span class="debug-panel-label">STONE TEST</span>
+            <h2>碁石の表示</h2>
+            <p>石を自由に配置して、格子との重なりや大きさを確認できます。</p>
+            <button class="debug-button debug-button-primary" id="sample-button" type="button">サンプルを配置</button>
+            <button class="debug-button" id="clear-button" type="button">盤面をクリア</button>
+          </div>
+          <div class="debug-panel-section">
+            <span class="debug-panel-label">GRID TEST</span>
+            <h2>格子の表示</h2>
+            <div class="debug-setting-row">
+              <span>線の太さ</span>
+              <strong id="line-width-label">標準</strong>
+            </div>
+            <div class="debug-choice" role="group" aria-label="格子の線の太さ">
+              <button type="button" data-line-width="thin" aria-pressed="false">細</button>
+              <button type="button" data-line-width="normal" aria-pressed="true">標準</button>
+              <button type="button" data-line-width="thick" aria-pressed="false">太</button>
+            </div>
+            <div class="debug-setting-row debug-grid-toggle-row">
+              <span>格子の表示</span>
+              <button id="grid-toggle" class="debug-toggle" type="button" aria-pressed="true">表示中</button>
+            </div>
+          </div>
+          <p class="debug-status" id="debug-status" role="status" aria-live="polite">碁盤を表示しています。</p>
+        </aside>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <span>onlinebaka <span class="debug-footer-separator">/</span> DEBUG BOARD</span>
+      <span class="footer-mark">15 × 15</span>
+    </footer>
+  </div>
+</body>
+</html>
