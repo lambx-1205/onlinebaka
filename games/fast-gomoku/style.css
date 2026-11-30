@@ -245,3 +245,120 @@ main { flex: 1; }
 @media (max-width: 760px) {
   .countdown-overlay { inset: 5px; }
 }
+
+
+.room-list-panel {
+  margin-top: 22px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.room-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.room-list-title {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.room-list-title strong {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: #292521;
+  color: var(--accent);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.refresh-rooms-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 17px;
+  cursor: pointer;
+  transition: transform .18s ease, color .15s ease, border-color .15s ease;
+}
+.refresh-rooms-button:hover {
+  transform: rotate(90deg);
+  border-color: #6b5a47;
+  color: var(--accent);
+}
+.room-list-status {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.room-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr));
+  gap: 9px;
+  margin-top: 12px;
+}
+.room-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 55px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #141618;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, transform .15s ease;
+}
+.room-entry:hover {
+  transform: translateY(-1px);
+  border-color: #806342;
+  background: var(--panel-2);
+}
+.room-entry:focus-visible,
+.refresh-rooms-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.room-entry-code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: .13em;
+  text-overflow: ellipsis;
+}
+.room-entry-status {
+  flex: 0 0 auto;
+  color: #91b49a;
+  font-size: 10px;
+}
+.room-entry-arrow {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: 13px;
+}
+.room-list-empty {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 58px;
+  border: 1px dashed #34383b;
+  border-radius: 7px;
+  color: #656c70;
+  font-size: 11px;
+}
