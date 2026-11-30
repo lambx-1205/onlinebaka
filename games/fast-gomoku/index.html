@@ -20,7 +20,7 @@
       <section class="game-heading">
         <div class="eyebrow">GAME 001 <span></span> TWO PLAYERS</div>
         <h1>早打ち<span>五目並べ</span></h1>
-        <p class="rule-line">15 × 15 <i></i> 5 IN A ROW <i></i> 8 SEC / TURN</p>
+        <p class="rule-line">15 × 15 <i></i> SIMULTANEOUS <i></i> FIRST 5 WINS</p>
       </section>
 
       <section class="view home-view" id="home-view">
@@ -29,7 +29,7 @@
             <div class="card-index">01 / HOST</div>
             <div class="card-symbol" aria-hidden="true">＋</div>
             <h2>部屋をつくる</h2>
-            <p>あなたが先手・黒</p>
+            <p>黒で参加 / 好きなだけ打て</p>
             <button class="primary-button" id="create-room-button" type="button">部屋を作成 <span>↗</span></button>
           </article>
 
@@ -37,7 +37,7 @@
             <div class="card-index">02 / JOIN</div>
             <div class="card-symbol join-symbol" aria-hidden="true">⌁</div>
             <h2>部屋に入る</h2>
-            <p>コードを入力</p>
+            <p>白で参加 / コードを入力</p>
             <form id="join-form" class="join-form">
               <label class="visually-hidden" for="room-code-input">部屋コード</label>
               <input id="room-code-input" type="text" inputmode="text" autocomplete="off" maxlength="6" placeholder="ROOM CODE" spellcheck="false">
@@ -75,12 +75,12 @@
           <div class="board-column">
             <div class="turn-panel" id="turn-panel">
               <div class="turn-copy">
-                <span class="turn-kicker" id="turn-kicker">YOUR TURN</span>
-                <strong id="turn-title">あなたの番</strong>
+                <span class="turn-kicker" id="turn-kicker">SIMULTANEOUS BATTLE</span>
+                <strong id="turn-title">両者同時に着手</strong>
               </div>
               <div class="clock-wrap" id="clock-wrap">
-                <strong id="clock-number">8</strong>
-                <span>SEC</span>
+                <strong id="clock-number">00:00</strong>
+                <span>TIME</span>
               </div>
             </div>
             <div class="board-frame">
@@ -97,12 +97,12 @@
               <div class="panel-label">PLAYERS</div>
               <div class="player-row">
                 <span class="stone-icon black-stone" aria-hidden="true"></span>
-                <div class="player-info"><strong id="black-player-name">あなた</strong><small>BLACK / 先手</small></div>
+                <div class="player-info"><strong id="black-player-name">あなた</strong><small>BLACK / HOST</small></div>
                 <span class="player-indicator" id="black-indicator"></span>
               </div>
               <div class="player-row">
                 <span class="stone-icon white-stone" aria-hidden="true"></span>
-                <div class="player-info"><strong id="white-player-name">相手</strong><small>WHITE / 後手</small></div>
+                <div class="player-info"><strong id="white-player-name">相手</strong><small>WHITE / GUEST</small></div>
                 <span class="player-indicator" id="white-indicator"></span>
               </div>
             </div>
@@ -115,7 +115,7 @@
             </div>
 
             <div class="side-bottom">
-              <div class="game-tip"><span>RULE</span> 8秒以内に5つ並べろ。</div>
+              <div class="game-tip"><span>RULE</span> 交互じゃない。先に5つ。</div>
               <button class="text-button" id="leave-game-button" type="button">ゲームを退出</button>
             </div>
           </aside>
@@ -126,7 +126,7 @@
 
     <footer class="footer">
       <span>onlinebaka <i>/</i> 001</span>
-      <span>NO THINKING. JUST PLACE.</span>
+      <span>NO TURNS. JUST PLACE.</span>
     </footer>
   </div>
 </body>
