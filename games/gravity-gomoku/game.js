@@ -955,13 +955,93 @@
     hidden.forEach((index) => cells[index].classList.remove("animation-hidden"));
   }
 
+  function easeOutCubic(progress) {
+    return 1 - Math.pow(1 - progress, 3);
+  }
+
+  function easeInOutCubic(progress) {
+    return progress < 0.5
+      ? 4 * progress * progress * progress
+      : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+  }
+
+  // Web Animations APIに依存せず、requestAnimationFrameで描画する。
+  // タブが非表示などでフレームが止まっても、タイムアウトで最終状態へ戻す。
+  function animateFrames(duration, onFrame) {
+    return new Promise((resolve) => {
+      const now = () => (
+        window.performance && typeof window.performance.now === "function"
+          ? window.performance.now()
+          : Date.now()
+      );
+      const requestFrame = typeof window.requestAnimationFrame === "function"
+        ? window.requestAnimationFrame.bind(window)
+        : (callback) => window.setTimeout(() => callback(now()), 16);
+
+      if (duration <= 0) {
+        try { onFrame(1); } catch (error) { console.warn("Animation frame failed:", error); }
+        resolve();
+        return;
+      }
+
+      const startedAt = now();
+      let finished = false;
+      let fallbackTimer = null;
+
+      const finish = (forceFinalFrame) => {
+        if (finished) return;
+        finished = true;
+        if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+        if (forceFinalFrame) {
+          try { onFrame(1); } catch (error) { console.warn("Final animation frame failed:", error); }
+        }
+        resolve();
+      };
+
+      const step = (timestamp) => {
+        if (finished) return;
+        const currentTime = Number.isFinite(timestamp) ? timestamp : now();
+        const progress = Math.max(0, Math.min(1, (currentTime - startedAt) / duration));
+        try {
+          onFrame(progress);
+        } catch (error) {
+          console.warn("Animation frame failed:", error);
+          finish(true);
+          return;
+        }
+
+        if (progress >= 1) {
+          finish(false);
+        } else {
+          requestFrame(step);
+        }
+      };
+
+      fallbackTimer = window.setTimeout(() => finish(true), duration + 1500);
+      requestFrame(step);
+    });
+  }
+
+  function completeBoardAnimation(actionLayer, hiddenCells) {
+    actionLayer.remove();
+    revealFinalStones(hiddenCells);
+  }
+
   function animateBoardAction(previousBoard, actionEvent) {
-    if (!previousBoard || !actionEvent || !Number.isInteger(actionEvent.id) || !animationLayer) return;
+    if (
+      !Array.isArray(previousBoard) ||
+      !actionEvent ||
+      !Number.isInteger(actionEvent.id) ||
+      !animationLayer
+    ) return;
     if (actionEvent.id <= lastRenderedActionId) return;
     lastRenderedActionId = actionEvent.id;
 
-    const cellWidth = boardEl.clientWidth / SIZE;
-    const cellHeight = boardEl.clientHeight / SIZE;
+    const boardRect = boardEl.getBoundingClientRect();
+    const cellWidth = boardRect.width / SIZE;
+    const cellHeight = boardRect.height / SIZE;
+    if (!(cellWidth > 0) || !(cellHeight > 0)) return;
+
     const actionLayer = document.createElement("div");
     actionLayer.className = "gravity-action-layer";
     animationLayer.appendChild(actionLayer);
@@ -969,7 +1049,13 @@
     if (actionEvent.type === "place") {
       const index = actionEvent.targetIndex;
       const color = actionEvent.color;
-      if (!Number.isInteger(index) || !color || !gameState.board[index]) {
+      if (
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= CELL_COUNT ||
+        (color !== 1 && color !== 2) ||
+        !gameState.board[index]
+      ) {
         actionLayer.remove();
         return;
       }
@@ -980,24 +1066,19 @@
       cells[index].classList.add("animation-hidden");
 
       const stone = makeMovingStone(color, -1, col, cellWidth, cellHeight);
+      stone.style.transform = "translate3d(0, 0, 0) scale(.92)";
       actionLayer.appendChild(stone);
 
-      const animation = stone.animate(
-        [
-          { transform: "translate3d(0, 0, 0) scale(.92)", offset: 0 },
-          { transform: "translate3d(0, " + ((row + 1) * cellHeight * 0.82) + "px, 0) scale(1)", offset: 0.82 },
-          { transform: "translate3d(0, " + ((row + 1) * cellHeight) + "px, 0) scale(1)", offset: 1 }
-        ],
-        {
-          duration: 680,
-          easing: "cubic-bezier(.18,.72,.22,1)",
-          fill: "forwards"
-        }
-      );
-
-      animation.finished.catch(() => {}).then(() => {
-        actionLayer.remove();
-        revealFinalStones(hidden);
+      const landingDistance = (row + 1) * cellHeight;
+      animateFrames(680, (progress) => {
+        const fallProgress = progress < 0.82
+          ? 0.82 * easeOutCubic(progress / 0.82)
+          : 0.82 + 0.18 * easeOutCubic((progress - 0.82) / 0.18);
+        const scale = 0.92 + 0.08 * Math.min(1, progress / 0.82);
+        stone.style.transform =
+          "translate3d(0, " + (landingDistance * fallProgress) + "px, 0) scale(" + scale + ")";
+      }).then(() => {
+        completeBoardAnimation(actionLayer, hidden);
       });
       return;
     }
@@ -1005,70 +1086,81 @@
     if (actionEvent.type === "rotate" && Array.isArray(actionEvent.transfers)) {
       const transfers = actionEvent.transfers;
       const hidden = hideFinalStones(transfers);
-      const rotationLayer = document.createElement("div");
-      rotationLayer.className = "gravity-rotation-layer";
-      actionLayer.appendChild(rotationLayer);
+      try {
+        const rotationLayer = document.createElement("div");
+        rotationLayer.className = "gravity-rotation-layer";
+        rotationLayer.style.transform = "rotate(0deg)";
+        actionLayer.appendChild(rotationLayer);
 
-      for (let index = 0; index < CELL_COUNT; index += 1) {
-        const color = previousBoard[index];
-        if (!color) continue;
-        const row = Math.floor(index / SIZE);
-        const col = index % SIZE;
-        rotationLayer.appendChild(makeMovingStone(color, row, col, cellWidth, cellHeight));
-      }
-
-      const rotation = rotationLayer.animate(
-        [
-          { transform: "rotate(0deg)" },
-          { transform: "rotate(" + (actionEvent.direction * 90) + "deg)" }
-        ],
-        {
-          duration: 420,
-          easing: "cubic-bezier(.4,0,.2,1)",
-          fill: "forwards"
+        for (let index = 0; index < CELL_COUNT; index += 1) {
+          const color = previousBoard[index];
+          if (!color) continue;
+          const row = Math.floor(index / SIZE);
+          const col = index % SIZE;
+          rotationLayer.appendChild(makeMovingStone(color, row, col, cellWidth, cellHeight));
         }
-      );
 
-      rotation.finished.catch(() => {}).then(() => {
-        rotationLayer.remove();
+        animateFrames(420, (progress) => {
+          const angle = actionEvent.direction * 90 * easeInOutCubic(progress);
+          rotationLayer.style.transform = "rotate(" + angle + "deg)";
+        }).then(() => {
+          rotationLayer.remove();
 
-        const fallingLayer = document.createElement("div");
-        fallingLayer.className = "gravity-falling-layer";
-        actionLayer.appendChild(fallingLayer);
+          const fallingLayer = document.createElement("div");
+          fallingLayer.className = "gravity-falling-layer";
+          actionLayer.appendChild(fallingLayer);
 
-        const fallingAnimations = [];
-        transfers.forEach((transfer) => {
-          const rotatedIndex = Number.isInteger(transfer.rotatedIndex)
-            ? transfer.rotatedIndex
-            : transfer.toIndex;
-          const rotatedRow = Math.floor(rotatedIndex / SIZE);
-          const rotatedCol = rotatedIndex % SIZE;
-          const targetRow = Math.floor(transfer.toIndex / SIZE);
-          const distance = Math.max(0, targetRow - rotatedRow);
-          const stone = makeMovingStone(transfer.color, rotatedRow, rotatedCol, cellWidth, cellHeight);
-          fallingLayer.appendChild(stone);
+          const fallingStones = [];
+          let longestDuration = 0;
 
-          if (distance > 0) {
-            fallingAnimations.push(stone.animate(
-              [
-                { transform: "translate3d(0, 0, 0)" },
-                { transform: "translate3d(0, " + (distance * cellHeight) + "px, 0)" }
-              ],
-              {
-                duration: Math.min(760, 240 + distance * 34),
-                easing: "cubic-bezier(.2,.65,.25,1)",
-                fill: "forwards"
-              }
-            ).finished.catch(() => {}));
-          }
+          transfers.forEach((transfer) => {
+            if (
+              !Number.isInteger(transfer.toIndex) ||
+              transfer.toIndex < 0 ||
+              transfer.toIndex >= CELL_COUNT ||
+              (transfer.color !== 1 && transfer.color !== 2)
+            ) return;
+
+            const rotatedIndex = Number.isInteger(transfer.rotatedIndex)
+              ? transfer.rotatedIndex
+              : transfer.toIndex;
+            if (rotatedIndex < 0 || rotatedIndex >= CELL_COUNT) return;
+
+            const rotatedRow = Math.floor(rotatedIndex / SIZE);
+            const rotatedCol = rotatedIndex % SIZE;
+            const targetRow = Math.floor(transfer.toIndex / SIZE);
+            const distance = Math.max(0, targetRow - rotatedRow);
+            const stone = makeMovingStone(transfer.color, rotatedRow, rotatedCol, cellWidth, cellHeight);
+            stone.style.transform = "translate3d(0, 0, 0)";
+            fallingLayer.appendChild(stone);
+
+            const duration = distance > 0 ? Math.min(760, 240 + distance * 34) : 0;
+            if (duration > 0) longestDuration = Math.max(longestDuration, duration);
+            fallingStones.push({ stone, distance, duration });
+          });
+
+          animateFrames(longestDuration, (progress) => {
+            const elapsed = progress * longestDuration;
+            fallingStones.forEach((item) => {
+              const localProgress = item.duration > 0
+                ? Math.min(1, elapsed / item.duration)
+                : 1;
+              const fall = easeOutCubic(localProgress);
+              item.stone.style.transform =
+                "translate3d(0, " + (item.distance * cellHeight * fall) + "px, 0)";
+            });
+          }).then(() => {
+            completeBoardAnimation(actionLayer, hidden);
+          });
         });
-
-        Promise.all(fallingAnimations).then(() => {
-          actionLayer.remove();
-          revealFinalStones(hidden);
-        });
-      });
+      } catch (error) {
+        console.error("Could not animate board rotation:", error);
+        completeBoardAnimation(actionLayer, hidden);
+      }
+      return;
     }
+
+    actionLayer.remove();
   }
 
   function startTicker() {
