@@ -18,7 +18,7 @@
 
     <main>
       <section class="game-heading">
-        <div class="eyebrow">GAME 001 <span></span> TWO PLAYERS</div>
+        <div class="eyebrow">GAME 001 <span></span> TWO PLAYERS + SPECTATORS</div>
         <h1>早打ち<span>五目並べ</span></h1>
         <p class="rule-line">15 × 15 <i></i> SIMULTANEOUS <i></i> FIRST 5 WINS</p>
       </section>
@@ -37,12 +37,13 @@
             <div class="card-index">02 / JOIN</div>
             <div class="card-symbol join-symbol" aria-hidden="true">⌁</div>
             <h2>部屋に入る</h2>
-            <p>白で参加 / コードを入力</p>
+            <p>コードを入力</p>
             <form id="join-form" class="join-form">
               <label class="visually-hidden" for="room-code-input">部屋コード</label>
               <input id="room-code-input" type="text" inputmode="text" autocomplete="off" maxlength="6" placeholder="ROOM CODE" spellcheck="false">
-              <button class="primary-button" type="submit">参加 <span>↗</span></button>
+              <button class="primary-button" type="submit">対戦 <span>↗</span></button>
             </form>
+            <button class="spectate-button" id="spectate-button" type="button">観戦する <span>↗</span></button>
           </article>
         </div>
         <p class="menu-error" id="menu-error" role="alert"></p>
@@ -59,6 +60,9 @@
               <strong id="room-code">------</strong>
               <button class="copy-button" id="copy-code-button" type="button" aria-label="部屋コードをコピー">コピー</button>
             </div>
+          </div>
+          <div class="waiting-audience" id="waiting-audience" hidden>
+            <span>観戦者</span><strong id="waiting-spectator-count">0</strong>
           </div>
           <p class="waiting-status" id="waiting-status" aria-live="polite">通信を準備しています…</p>
           <button class="text-button" id="cancel-wait-button" type="button">戻る</button>
@@ -80,11 +84,17 @@
               </div>
               <div class="clock-wrap" id="clock-wrap">
                 <strong id="clock-number">00:00</strong>
-                <span>TIME</span>
+                <span id="clock-label">TIME</span>
               </div>
             </div>
             <div class="board-frame">
               <div class="board" id="board" role="grid" aria-label="五目並べの盤面"></div>
+              <div class="countdown-overlay" id="countdown-overlay" hidden aria-live="assertive">
+                <div class="countdown-content">
+                  <span>GAME START</span>
+                  <strong id="countdown-number">3</strong>
+                </div>
+              </div>
             </div>
             <div class="board-foot">
               <span id="move-count">0 MOVES</span>
@@ -105,6 +115,10 @@
                 <div class="player-info"><strong id="white-player-name">相手</strong><small>WHITE / GUEST</small></div>
                 <span class="player-indicator" id="white-indicator"></span>
               </div>
+              <div class="spectator-count-row">
+                <span>観戦者</span>
+                <strong id="spectator-count">0</strong>
+              </div>
             </div>
 
             <div class="result-panel" id="result-panel" hidden aria-live="polite">
@@ -116,7 +130,7 @@
 
             <div class="side-bottom">
               <div class="game-tip"><span>RULE</span> 交互じゃない。先に5つ。</div>
-              <button class="text-button" id="leave-game-button" type="button">ゲームを退出</button>
+              <button class="text-button" id="leave-game-button" type="button">退出</button>
             </div>
           </aside>
         </div>
