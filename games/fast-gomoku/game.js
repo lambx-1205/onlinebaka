@@ -343,6 +343,7 @@
     removeOwnRoomListing();
     connected = false;
     gameState = null;
+    window.ONLINEBAKA_GAME_ACTIVE = false;
     role = null;
     roomCode = "";
     localCountdownEndsAt = null;
@@ -467,7 +468,7 @@
       broadcastLobby();
     }
     if (role === "host" && peer) registerOwnRoom();
-    $("connection-label").textContent = "PLAYER DISCONNECTED";
+    $("connection-label").textContent = "DISCONNECTED";
     $("connection-dot").style.background = "#e37d70";
   }
 
@@ -808,12 +809,23 @@
     $("clock-number").textContent = formatDuration(finishAt - startAt);
   }
 
+  function updateConnectionIndicator() {
+    const disconnected = !connected || Boolean(gameState && gameState.endReason === "disconnect");
+    const label = $("connection-label");
+    const badge = label.parentElement;
+    if (badge) badge.classList.toggle("is-disconnected", disconnected);
+    label.textContent = disconnected ? "DISCONNECTED" : (role === "spectator" ? "SPECTATING" : "CONNECTED");
+    $("connection-dot").style.background = disconnected ? "#e37d70" : "#80ae87";
+  }
+
   function render() {
     if (!gameState) return;
 
     const isCountdown = gameState.status === "countdown";
     const isPlaying = gameState.status === "playing";
     const isFinished = !isCountdown && !isPlaying;
+    window.ONLINEBAKA_GAME_ACTIVE = Boolean(connected && (isCountdown || isPlaying));
+    updateConnectionIndicator();
     const isSpectator = role === "spectator";
     const myColor = role === "host" ? 1 : (role === "guest" ? 2 : 0);
 
