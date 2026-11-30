@@ -124,6 +124,10 @@
   function broadcastLobby() {
     const count = getOpenSpectatorCount();
     updateWaitingAudience(count);
+    if (gameState) {
+      broadcastState();
+      return;
+    }
     spectatorConnections.forEach((connection) => sendLobbyTo(connection));
   }
 
