@@ -949,7 +949,7 @@
     const isCountdown = gameState.status === "countdown";
     const isPlaying = gameState.status === "playing";
     const isFinished = !isCountdown && !isPlaying;
-    window.ONLINEBAKA_GAME_ACTIVE = Boolean(connected && (isCountdown || isPlaying));
+    window.ONLINEBAKA_GAME_ACTIVE = Boolean(isCountdown || isPlaying);
     updateConnectionIndicator();
     const isSpectator = role === "spectator";
     const turnName = COLOR_NAMES[gameState.turn] || "次";
