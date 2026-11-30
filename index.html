@@ -24,19 +24,19 @@
         </div>
 
         <div class="game-grid" id="game-grid">
-          <a class="game-card" href="games/fast-gomoku/index.html">
+          <a class="game-card" href="play.html?mode=fast-gomoku">
             <span class="game-card__number">001 / TWO PLAYERS</span>
             <span class="game-card__symbol" aria-hidden="true">五</span>
             <span class="game-card__title">早打ち五目並べ</span>
             <span class="game-card__meta">15 × 15 · SIMULTANEOUS</span>
           </a>
-          <a class="game-card" href="games/gravity-gomoku/index.html">
+          <a class="game-card" href="play.html?mode=gravity-gomoku">
             <span class="game-card__number">002 / TWO PLAYERS</span>
             <span class="game-card__symbol" aria-hidden="true">重</span>
             <span class="game-card__title">重力あり五目並べ</span>
             <span class="game-card__meta">15 × 15 · ROTATE & DROP</span>
           </a>
-          <a class="game-card" href="games/three-way-gomoku/index.html">
+          <a class="game-card" href="play.html?mode=three-way-gomoku">
             <span class="game-card__number">003 / THREE PLAYERS</span>
             <span class="game-card__symbol" aria-hidden="true">三</span>
             <span class="game-card__title">三つ巴五目並べ</span>
@@ -66,9 +66,10 @@
       <details class="update-history">
       <summary>
         <span class="update-history__title">更新履歴</span>
-        <span class="update-history__latest">最終更新 2026.11.30 22:07</span>
+        <span class="update-history__latest">最終更新 2026.11.30 23:05</span>
       </summary>
       <ol class="update-history__list">
+        <li><time datetime="2026-11-30T23:05:00+09:00">2026.11.30 23:05</time><span>全3種類の五目並べを共通プレイページ play.html に統合。modeパラメータでゲームを切替。</span></li>
         <li><time datetime="2026-11-30">2026.11.30</time><span>碁盤の表示確認用ページ「デバッグ碁盤」を追加。</span></li>
         <li><time datetime="2026-11-30T22:07:00+09:00">2026.11.30 22:07</time><span>三つ巴五目並べの接続処理を修正。PeerJS接続がすでに開いている場合も参加確定処理を実行。</span></li>
         <li><time datetime="2026-11-30T22:07:00+09:00">2026.11.30 22:07</time><span>三つ巴五目並べ（003）を追加。3人対戦と参加人数表示に対応。</span></li>
