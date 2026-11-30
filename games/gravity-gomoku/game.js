@@ -419,6 +419,7 @@
       incoming.on("open", () => {
         removeOwnRoomListing();
         connected = true;
+        lastRenderedActionId = 0;
         gameState = makeCountdownState();
         localCountdownEndsAt = gameState.countdownEndsAt;
         localGameStartedAt = null;
@@ -924,13 +925,15 @@
       if (!cell || gameState.board[index] === 0) return;
 
       const row = Math.floor(index / SIZE);
+      window.clearTimeout(cell._animationTimer);
       cell.style.setProperty("--drop-start", (-cellHeight * (row + 1)) + "px");
       cell.classList.remove("animate-drop");
       void cell.offsetWidth;
       cell.classList.add("animate-drop");
-      window.setTimeout(() => {
+      cell._animationTimer = window.setTimeout(() => {
         cell.classList.remove("animate-drop");
         cell.style.removeProperty("--drop-start");
+        cell._animationTimer = null;
       }, 520);
       return;
     }
@@ -946,15 +949,17 @@
         const toRow = Math.floor(transfer.toIndex / SIZE);
         const toCol = transfer.toIndex % SIZE;
 
+        window.clearTimeout(target._animationTimer);
         target.style.setProperty("--shift-x", ((fromCol - toCol) * cellWidth) + "px");
         target.style.setProperty("--shift-y", ((fromRow - toRow) * cellHeight) + "px");
         target.classList.remove("animate-shift");
         void target.offsetWidth;
         target.classList.add("animate-shift");
-        window.setTimeout(() => {
+        target._animationTimer = window.setTimeout(() => {
           target.classList.remove("animate-shift");
           target.style.removeProperty("--shift-x");
           target.style.removeProperty("--shift-y");
+          target._animationTimer = null;
         }, 520);
       });
     }
