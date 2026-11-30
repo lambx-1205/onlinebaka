@@ -3,7 +3,6 @@
 
   const SIZE = 15;
   const CELL_COUNT = SIZE * SIZE;
-  const MOVE_LIMIT_MS = 8000;
   const PEER_PREFIX = "ob-gomoku-";
   const ROOM_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -22,7 +21,7 @@
   let roomCode = "";
   let connected = false;
   let gameState = null;
-  let timerId = null;
+  let elapsedTimerId = null;
 
   function showView(name) {
     Object.keys(views).forEach((key) => {
@@ -64,13 +63,13 @@
   function makeNewState() {
     return {
       board: Array(CELL_COUNT).fill(0),
-      turn: 1,
       status: "playing",
       winner: 0,
       moveCount: 0,
       lastMove: -1,
       winningCells: [],
-      deadline: Date.now() + MOVE_LIMIT_MS,
+      startedAt: Date.now(),
+      finishedAt: null,
       endReason: ""
     };
   }
@@ -80,6 +79,11 @@
     gameState = null;
     role = null;
     roomCode = "";
+
+    if (elapsedTimerId) {
+      window.clearInterval(elapsedTimerId);
+      elapsedTimerId = null;
+    }
     if (connection) {
       try { connection.close(); } catch (_) {}
     }
@@ -88,10 +92,6 @@
       try { peer.destroy(); } catch (_) {}
     }
     peer = null;
-    if (timerId) {
-      window.clearInterval(timerId);
-      timerId = null;
-    }
   }
 
   function goHome() {
@@ -153,8 +153,6 @@
         $("waiting-status").textContent = "通信エラーが発生しました。接続環境を確認してください。";
       }
     });
-
-    startClock();
   }
 
   function joinRoom(rawCode) {
@@ -202,8 +200,6 @@
         $("waiting-status").textContent = "接続できませんでした。通信環境を確認してください。";
       }
     });
-
-    startClock();
   }
 
   function handleHostMessage(message) {
@@ -215,8 +211,10 @@
       gameState = makeNewState();
       $("room-mini-code").textContent = roomCode;
       $("connection-label").textContent = "CONNECTED";
+      $("connection-dot").style.background = "#80ae87";
       $("game-notice").textContent = "";
       showView("game");
+      startElapsedTimer();
       publishState();
       return;
     }
@@ -225,10 +223,11 @@
 
     if (message.type === "move") {
       const index = Number(message.index);
-      if (Number.isInteger(index)) applyMove(index);
+      applyMove(index, 2);
     } else if (message.type === "rematch" && gameState.status !== "playing") {
       gameState = makeNewState();
-      $("game-notice").textContent = "再戦開始";
+      $("game-notice").textContent = "";
+      startElapsedTimer();
       publishState();
     }
   }
@@ -241,9 +240,15 @@
       connected = true;
       $("room-mini-code").textContent = roomCode;
       $("connection-label").textContent = "CONNECTED";
+      $("connection-dot").style.background = "#80ae87";
       $("game-notice").textContent = "";
       showView("game");
+      startElapsedTimer();
       render();
+    } else if (message.type === "rejected") {
+      $("game-notice").textContent = message.reason === "occupied"
+        ? "そこにはもう石が置かれている。"
+        : "その着手は受け付けられませんでした。";
     }
   }
 
@@ -279,7 +284,11 @@
       for (const sign of [-1, 1]) {
         let r = row + dr * sign;
         let c = col + dc * sign;
-        while (r >= 0 && r < SIZE && c >= 0 && c < SIZE && gameState.board[r * SIZE + c] === color) {
+        while (
+          r >= 0 && r < SIZE &&
+          c >= 0 && c < SIZE &&
+          gameState.board[r * SIZE + c] === color
+        ) {
           line.push(r * SIZE + c);
           r += dr * sign;
           c += dc * sign;
@@ -291,16 +300,23 @@
     return [];
   }
 
-  function applyMove(index) {
-    if (!gameState || !connected || gameState.status !== "playing") return;
-    if (index < 0 || index >= CELL_COUNT || gameState.board[index] !== 0) return;
-
-    if (Date.now() >= gameState.deadline) {
-      finishByTimeout();
-      return;
+  function applyMove(index, color) {
+    if (!gameState || !connected || gameState.status !== "playing") {
+      if (color === 2 && connection && connection.open) {
+        connection.send({ type: "rejected", reason: "finished" });
+      }
+      return false;
     }
 
-    const color = gameState.turn;
+    if (!Number.isInteger(index) || index < 0 || index >= CELL_COUNT) return false;
+
+    if (gameState.board[index] !== 0) {
+      if (color === 2 && connection && connection.open) {
+        connection.send({ type: "rejected", reason: "occupied" });
+      }
+      return false;
+    }
+
     gameState.board[index] = color;
     gameState.moveCount += 1;
     gameState.lastMove = index;
@@ -310,62 +326,47 @@
       gameState.status = "won";
       gameState.winner = color;
       gameState.winningCells = winningCells;
+      gameState.finishedAt = Date.now();
       gameState.endReason = "five";
     } else if (gameState.moveCount >= CELL_COUNT) {
       gameState.status = "draw";
       gameState.winner = 0;
+      gameState.finishedAt = Date.now();
       gameState.endReason = "draw";
-    } else {
-      gameState.turn = color === 1 ? 2 : 1;
-      gameState.deadline = Date.now() + MOVE_LIMIT_MS;
     }
 
     publishState();
+    return true;
   }
 
   function requestMove(index) {
     if (!connected || !gameState || gameState.status !== "playing") return;
-    const myColor = role === "host" ? 1 : 2;
-    if (gameState.turn !== myColor || gameState.board[index] !== 0) return;
+    if (!Number.isInteger(index) || gameState.board[index] !== 0) return;
 
     if (role === "host") {
-      applyMove(index);
-    } else if (connection && connection.open) {
+      applyMove(index, 1);
+    } else if (role === "guest" && connection && connection.open) {
       connection.send({ type: "move", index: index });
     }
   }
 
-  function finishByTimeout() {
-    if (!gameState || gameState.status !== "playing") return;
-    gameState.status = "won";
-    gameState.winner = gameState.turn === 1 ? 2 : 1;
-    gameState.winningCells = [];
-    gameState.endReason = "timeout";
-    publishState();
+  function startElapsedTimer() {
+    if (elapsedTimerId) return;
+    elapsedTimerId = window.setInterval(updateElapsed, 200);
+    updateElapsed();
   }
 
-  function startClock() {
-    if (timerId) window.clearInterval(timerId);
-    timerId = window.setInterval(() => {
-      if (!gameState || gameState.status !== "playing") return;
-      if (role === "host" && connected && Date.now() >= gameState.deadline) {
-        finishByTimeout();
-        return;
-      }
-      updateClock();
-    }, 100);
-  }
-
-  function updateClock() {
-    if (!gameState || gameState.status !== "playing") {
-      $("clock-number").textContent = "—";
-      $("clock-wrap").classList.remove("warning");
+  function updateElapsed() {
+    if (!gameState) {
+      $("clock-number").textContent = "00:00";
       return;
     }
-    const remaining = Math.max(0, gameState.deadline - Date.now());
-    const seconds = Math.ceil(remaining / 1000);
-    $("clock-number").textContent = String(seconds);
-    $("clock-wrap").classList.toggle("warning", seconds <= 3);
+
+    const end = gameState.finishedAt || Date.now();
+    const elapsedSeconds = Math.max(0, Math.floor((end - gameState.startedAt) / 1000));
+    const minutes = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
+    const seconds = String(elapsedSeconds % 60).padStart(2, "0");
+    $("clock-number").textContent = minutes + ":" + seconds;
   }
 
   function render() {
@@ -373,17 +374,16 @@
 
     const myColor = role === "host" ? 1 : 2;
     const isPlaying = gameState.status === "playing";
-    const isMyTurn = isPlaying && gameState.turn === myColor;
-    const turnColor = gameState.turn === 1 ? "BLACK" : "WHITE";
 
-    $("turn-kicker").textContent = isPlaying ? (isMyTurn ? "YOUR TURN" : "OPPONENT'S TURN") : "GAME OVER";
-    $("turn-title").textContent = isPlaying ? (isMyTurn ? "あなたの番" : "相手の番") : "対局終了";
-    $("turn-panel").style.borderColor = isMyTurn ? "#806342" : "#303438";
+    $("turn-kicker").textContent = isPlaying ? "SIMULTANEOUS BATTLE" : "GAME OVER";
+    $("turn-title").textContent = isPlaying ? "両者同時に着手" : "対局終了";
+    $("turn-panel").style.borderColor = isPlaying ? "#806342" : "#303438";
     $("move-count").textContent = gameState.moveCount + " MOVES";
+
     $("black-player-name").textContent = myColor === 1 ? "あなた" : "相手";
     $("white-player-name").textContent = myColor === 2 ? "あなた" : "相手";
-    $("black-indicator").classList.toggle("active", isPlaying && gameState.turn === 1);
-    $("white-indicator").classList.toggle("active", isPlaying && gameState.turn === 2);
+    $("black-indicator").classList.toggle("active", isPlaying && connected);
+    $("white-indicator").classList.toggle("active", isPlaying && connected);
 
     for (let i = 0; i < CELL_COUNT; i += 1) {
       const cell = cells[i];
@@ -392,7 +392,8 @@
       cell.classList.toggle("white", value === 2);
       cell.classList.toggle("last-move", gameState.lastMove === i);
       cell.classList.toggle("winning", gameState.winningCells.includes(i));
-      cell.disabled = !connected || !isMyTurn || value !== 0;
+      cell.disabled = !connected || !isPlaying || value !== 0;
+
       if (value === 1) {
         cell.setAttribute("aria-label", "黒 " + (Math.floor(i / SIZE) + 1) + "行 " + (i % SIZE + 1) + "列");
       } else if (value === 2) {
@@ -407,12 +408,12 @@
     if (!isPlaying) {
       if (gameState.status === "draw") {
         $("result-title").textContent = "引き分け";
-        $("result-detail").textContent = "盤面が埋まりました。";
+        $("result-detail").textContent = "盤面が全部埋まった。";
       } else {
         $("result-title").textContent = gameState.winner === myColor ? "勝利" : "敗北";
-        $("result-detail").textContent = gameState.endReason === "timeout"
-          ? (gameState.winner === myColor ? "相手の時間切れ。" : "持ち時間がなくなりました。")
-          : "五つ並びました。";
+        $("result-detail").textContent = gameState.winner === myColor
+          ? "先に5つ並べた。"
+          : "相手に先を越された。";
       }
       $("rematch-button").textContent = role === "host" ? "もう一局" : "再戦を申し込む";
     }
@@ -421,7 +422,7 @@
       $("connection-dot").style.background = "#80ae87";
       $("connection-label").textContent = "CONNECTED";
     }
-    updateClock();
+    updateElapsed();
   }
 
   $("create-room-button").addEventListener("click", startHost);
@@ -453,6 +454,7 @@
     if (role === "host") {
       gameState = makeNewState();
       $("game-notice").textContent = "";
+      startElapsedTimer();
       publishState();
     } else if (connection && connection.open) {
       connection.send({ type: "rematch" });
