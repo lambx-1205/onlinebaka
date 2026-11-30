@@ -3,7 +3,7 @@
  * Firebase Console → プロジェクトの設定 → マイアプリ から取得します。
  * Web API key はクライアント用の識別情報です。Service Account Key は絶対に置かないでください。
  */
-const firebaseConfig = {
+window.ONLINEBAKA_FIREBASE_CONFIG = {
   apiKey: "AIzaSyAv7EquYFX-eRUN-eHow_wgVhGabLndv2I",
   authDomain: "onlinebaka-63ec9.firebaseapp.com",
   databaseURL: "https://onlinebaka-63ec9-default-rtdb.firebaseio.com",
