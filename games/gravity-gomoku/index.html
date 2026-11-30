@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#101112">
   <title>重力あり五目並べ | onlinebaka</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="../../css/update-history.css">
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js" defer></script>
@@ -171,6 +172,19 @@
       <span>onlinebaka <i>/</i> 002</span>
       <span>PLACE. ROTATE. DROP.</span>
     </footer>
+      <details class="update-history">
+      <summary>
+        <span class="update-history__title">更新履歴</span>
+        <span class="update-history__latest">最終更新 2026.11.30</span>
+      </summary>
+      <ol class="update-history__list">
+        <li><time datetime="2026-11-30">2026.11.30</time><span>交互の手番制を導入。黒から開始し、配置または回転で手番が交代。</span></li>
+        <li><time datetime="2026-11-30">2026.11.30</time><span>コマの落下と、盤面回転後の移動をアニメーション表示。</span></li>
+        <li><time datetime="2026-11-30">2026.11.30</time><span>盤を左右90度回転し、重力でコマを再整列させるルールを実装。</span></li>
+        <li><time datetime="2026-11-30">2026.11.30</time><span>オンライン対戦、観戦、部屋一覧に対応。</span></li>
+        <li><time datetime="2026-11-30">2026.11.30</time><span>折りたたみ式の更新履歴を追加。</span></li>
+      </ol>
+    </details>
   </div>
 </body>
 </html>
