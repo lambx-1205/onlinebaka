@@ -40,6 +40,7 @@
   let localGameStartedAt = null;
   let localGameFinishedAt = null;
   let lastRenderedActionId = 0;
+  let lastAnimationLockState = false;
 
   function showView(name) {
     Object.keys(views).forEach((key) => {
@@ -275,6 +276,7 @@
       moveCount: 0,
       actionCount: 0,
       currentTurn: 1,
+      animationUntil: 0,
       stoneCount: 0,
       lastMove: -1,
       lastAction: "対局開始",
@@ -600,7 +602,9 @@
           ? "その列はいっぱいだ。別の列を選んでください。"
           : (message.reason === "not-your-turn"
             ? "まだあなたの手番ではありません。"
-            : "その操作は受け付けられませんでした。");
+            : (message.reason === "animation-busy"
+              ? "コマが落ちるまでお待ちください。"
+              : "その操作は受け付けられませんでした。"));
       }
       return;
     }
@@ -639,6 +643,9 @@
     updateWaitingAudience(message.spectatorCount);
 
     const serverNow = Number.isFinite(message.serverNow) ? message.serverNow : Date.now();
+    if (Number.isFinite(gameState.animationUntil)) {
+      gameState.animationUntil = Date.now() + Math.max(0, gameState.animationUntil - serverNow);
+    }
 
     if (gameState.status === "countdown") {
       const remaining = Math.max(0, gameState.countdownEndsAt - serverNow);
@@ -783,6 +790,7 @@
     if (gameState.status === "playing") {
       gameState.currentTurn = color === 1 ? 2 : 1;
     }
+    gameState.animationUntil = Date.now() + (actionEvent.type === "rotate" ? 1250 : 760);
     publishState(previousBoard, actionEvent);
     return true;
   }
@@ -790,6 +798,9 @@
   function applyPlace(column, color) {
     if (!gameState || !connected || gameState.status !== "playing") {
       return rejectAction(color, "not-playing");
+    }
+    if (Date.now() < Number(gameState.animationUntil || 0)) {
+      return rejectAction(color, "animation-busy");
     }
     if (color !== gameState.currentTurn) {
       return rejectAction(color, "not-your-turn");
@@ -869,6 +880,9 @@
     if (!gameState || !connected || gameState.status !== "playing") {
       return rejectAction(color, "not-playing");
     }
+    if (Date.now() < Number(gameState.animationUntil || 0)) {
+      return rejectAction(color, "animation-busy");
+    }
     if (color !== gameState.currentTurn) {
       return rejectAction(color, "not-your-turn");
     }
@@ -894,6 +908,7 @@
 
   function requestPlace(column) {
     if (!connected || !gameState || gameState.status !== "playing" || role === "spectator") return;
+    if (Date.now() < Number(gameState.animationUntil || 0)) return;
     if (gameState.currentTurn !== (role === "host" ? 1 : 2)) return;
     if (!Number.isInteger(column) || column < 0 || column >= SIZE) return;
 
@@ -906,6 +921,7 @@
 
   function requestRotation(direction) {
     if (!connected || !gameState || gameState.status !== "playing" || role === "spectator") return;
+    if (Date.now() < Number(gameState.animationUntil || 0)) return;
     if (gameState.currentTurn !== (role === "host" ? 1 : 2)) return;
     if (direction !== -1 && direction !== 1) return;
 
@@ -1071,7 +1087,18 @@
       publishState();
       return;
     }
-    updateClock();
+
+    const animationLocked = Boolean(
+      gameState &&
+      gameState.status === "playing" &&
+      Date.now() < Number(gameState.animationUntil || 0)
+    );
+    if (animationLocked !== lastAnimationLockState) {
+      lastAnimationLockState = animationLocked;
+      render();
+    } else {
+      updateClock();
+    }
   }
 
   function formatDuration(milliseconds) {
@@ -1117,7 +1144,9 @@
     const myColor = role === "host" ? 1 : (role === "guest" ? 2 : 0);
     const isMyTurn = myColor !== 0 && gameState.currentTurn === myColor;
     const turnName = gameState.currentTurn === 1 ? "黒" : "白";
-    const canAct = connected && isPlaying && !isSpectator && isMyTurn;
+    const animationLocked = isPlaying && Date.now() < Number(gameState.animationUntil || 0);
+    const canAct = connected && isPlaying && !isSpectator && isMyTurn && !animationLocked;
+    lastAnimationLockState = Boolean(animationLocked);
 
     $("countdown-overlay").hidden = !isCountdown;
     $("turn-kicker").textContent = isCountdown
@@ -1126,7 +1155,11 @@
     $("turn-title").textContent = isCountdown
       ? "まもなく開始"
       : (isPlaying
-        ? (isSpectator ? turnName + "の手番" : (isMyTurn ? "あなたの手番：コマを置くか盤を回す" : turnName + "の手番：お待ちください"))
+        ? (isSpectator
+          ? (animationLocked ? "盤面が動いています…" : turnName + "の手番")
+          : (animationLocked
+            ? "コマが落ちるまでお待ちください"
+            : (isMyTurn ? "あなたの手番：コマを置くか盤を回す" : turnName + "の手番：お待ちください")))
         : "対局終了");
     $("turn-panel").style.borderColor = isCountdown ? "#806342" : (isPlaying ? "#806342" : "#303438");
     $("action-count").textContent = String(gameState.actionCount || 0) + " ACTIONS";
