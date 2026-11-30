@@ -1018,10 +1018,7 @@
         : "もう一局 (" + Number(gameState.rematchVotes || 0) + " / 3)";
     }
 
-    if (connected) {
-      $("connection-dot").style.background = "#80ae87";
-      $("connection-label").textContent = isSpectator ? "SPECTATING" : "CONNECTED";
-    }
+    updateConnectionIndicator();
     updateClock();
   }
 
