@@ -38,6 +38,7 @@
   let localCountdownEndsAt = null;
   let localGameStartedAt = null;
   let localGameFinishedAt = null;
+  let lastRenderedActionId = 0;
 
   function showView(name) {
     Object.keys(views).forEach((key) => {
@@ -267,6 +268,7 @@
       winner: 0,
       moveCount: 0,
       actionCount: 0,
+      currentTurn: 1,
       stoneCount: 0,
       lastMove: -1,
       lastAction: "対局開始",
@@ -589,7 +591,9 @@
       } else {
         $("game-notice").textContent = message.reason === "column-full"
           ? "その列はいっぱいだ。別の列を選んでください。"
-          : "その操作は受け付けられませんでした。";
+          : (message.reason === "not-your-turn"
+            ? "まだあなたの手番ではありません。"
+            : "その操作は受け付けられませんでした。");
       }
       return;
     }
@@ -618,7 +622,12 @@
 
   function receiveState(message) {
     const previousStatus = gameState ? gameState.status : null;
-    gameState = message.state;
+    const previousBoard = gameState && Array.isArray(gameState.board) ? gameState.board.slice() : null;
+    const incomingState = message.state;
+    gameState = incomingState;
+    if (gameState.status === "countdown" && Number(gameState.actionCount || 0) === 0) {
+      lastRenderedActionId = 0;
+    }
     connected = true;
     updateWaitingAudience(message.spectatorCount);
 
@@ -650,7 +659,7 @@
     $("game-notice").textContent = "";
     showView("game");
     startTicker();
-    render();
+    render(previousBoard, incomingState.actionEvent || null);
   }
 
   function handleClientDisconnect() {
@@ -671,6 +680,7 @@
   function beginRound() {
     if (!connected || !playerConnection || !playerConnection.open) return;
     gameState = makeCountdownState();
+    lastRenderedActionId = 0;
     localCountdownEndsAt = gameState.countdownEndsAt;
     localGameStartedAt = null;
     localGameFinishedAt = null;
@@ -680,9 +690,9 @@
     publishState();
   }
 
-  function publishState() {
+  function publishState(previousBoard = null, actionEvent = null) {
     updateWaitingAudience(getOpenSpectatorCount());
-    render();
+    render(previousBoard, actionEvent);
     broadcastState();
   }
 
@@ -756,12 +766,27 @@
     }
   }
 
+  function rejectAction(color, reason) {
+    if (color === 2) sendTo(playerConnection, { type: "rejected", reason });
+    return false;
+  }
+
+  function finishAction(color, previousBoard, actionEvent) {
+    finishFromBoard();
+    if (gameState.status === "playing") {
+      gameState.currentTurn = color === 1 ? 2 : 1;
+    }
+    publishState(previousBoard, actionEvent);
+    return true;
+  }
+
   function applyPlace(column, color) {
     if (!gameState || !connected || gameState.status !== "playing") {
-      if (color === 2) sendTo(playerConnection, { type: "rejected", reason: "not-playing" });
-      return false;
+      return rejectAction(color, "not-playing");
     }
-
+    if (color !== gameState.currentTurn) {
+      return rejectAction(color, "not-your-turn");
+    }
     if (!Number.isInteger(column) || column < 0 || column >= SIZE) return false;
 
     let landingRow = SIZE - 1;
@@ -769,76 +794,100 @@
       landingRow -= 1;
     }
     if (landingRow < 0) {
-      if (color === 2) sendTo(playerConnection, { type: "rejected", reason: "column-full" });
-      return false;
+      return rejectAction(color, "column-full");
     }
 
+    const previousBoard = gameState.board.slice();
     const index = landingRow * SIZE + column;
     gameState.board[index] = color;
     gameState.moveCount += 1;
     gameState.actionCount += 1;
     gameState.stoneCount += 1;
     gameState.lastMove = index;
-    gameState.lastAction = (color === 1 ? "黒" : "白") + "が" + (column + 1) + "列にコマを置いた";
+    gameState.lastAction = (color === 1 ? "黒" : "白") + "が" + (column + 1) + "列にコマを落とした";
 
-    finishFromBoard();
-    publishState();
-    return true;
+    const actionEvent = {
+      id: gameState.actionCount,
+      type: "place",
+      color,
+      column,
+      targetIndex: index
+    };
+    gameState.actionEvent = actionEvent;
+    return finishAction(color, previousBoard, actionEvent);
   }
 
   function rotateAndDrop(direction) {
     const rotated = Array(CELL_COUNT).fill(0);
+    const sourceByColumn = Array.from({ length: SIZE }, () => []);
 
     for (let row = 0; row < SIZE; row += 1) {
       for (let col = 0; col < SIZE; col += 1) {
-        const oldIndex = row * SIZE + col;
+        const sourceIndex = row * SIZE + col;
+        const value = gameState.board[sourceIndex];
+        if (value === 0) continue;
+
         const newRow = direction === 1 ? col : SIZE - 1 - col;
         const newCol = direction === 1 ? SIZE - 1 - row : row;
-        rotated[newRow * SIZE + newCol] = gameState.board[oldIndex];
+        sourceByColumn[newCol].push({
+          value,
+          sourceIndex,
+          rotatedRow: newRow
+        });
       }
     }
 
+    const transfers = [];
     for (let col = 0; col < SIZE; col += 1) {
-      const stones = [];
-      for (let row = 0; row < SIZE; row += 1) {
-        const value = rotated[row * SIZE + col];
-        if (value !== 0) stones.push(value);
-      }
-
-      for (let row = 0; row < SIZE; row += 1) {
-        rotated[row * SIZE + col] = 0;
-      }
+      const stones = sourceByColumn[col].sort((a, b) => a.rotatedRow - b.rotatedRow);
       const firstRow = SIZE - stones.length;
-      stones.forEach((value, offset) => {
-        rotated[(firstRow + offset) * SIZE + col] = value;
+
+      stones.forEach((stone, offset) => {
+        const targetIndex = (firstRow + offset) * SIZE + col;
+        rotated[targetIndex] = stone.value;
+        transfers.push({
+          fromIndex: stone.sourceIndex,
+          toIndex: targetIndex,
+          color: stone.value
+        });
       });
     }
 
     gameState.board = rotated;
+    return transfers;
   }
 
   function applyRotation(direction, color) {
     if (!gameState || !connected || gameState.status !== "playing") {
-      if (color === 2) sendTo(playerConnection, { type: "rejected", reason: "not-playing" });
-      return false;
+      return rejectAction(color, "not-playing");
+    }
+    if (color !== gameState.currentTurn) {
+      return rejectAction(color, "not-your-turn");
     }
     if (direction !== -1 && direction !== 1) return false;
 
-    rotateAndDrop(direction);
+    const previousBoard = gameState.board.slice();
+    const transfers = rotateAndDrop(direction);
     gameState.moveCount += 1;
     gameState.actionCount += 1;
     gameState.lastMove = -1;
     gameState.lastAction = (color === 1 ? "黒" : "白") + (direction === 1 ? "が右へ90°回転" : "が左へ90°回転");
 
-    finishFromBoard();
-    publishState();
-    return true;
+    const actionEvent = {
+      id: gameState.actionCount,
+      type: "rotate",
+      color,
+      direction,
+      transfers
+    };
+    gameState.actionEvent = actionEvent;
+    return finishAction(color, previousBoard, actionEvent);
   }
 
   function requestPlace(column) {
     if (!connected || !gameState || gameState.status !== "playing" || role === "spectator") return;
+    if (gameState.currentTurn !== (role === "host" ? 1 : 2)) return;
     if (!Number.isInteger(column) || column < 0 || column >= SIZE) return;
-    if (gameState.board[column] !== 0) return;
 
     if (role === "host") {
       applyPlace(column, 1);
@@ -849,12 +898,65 @@
 
   function requestRotation(direction) {
     if (!connected || !gameState || gameState.status !== "playing" || role === "spectator") return;
+    if (gameState.currentTurn !== (role === "host" ? 1 : 2)) return;
     if (direction !== -1 && direction !== 1) return;
 
     if (role === "host") {
       applyRotation(direction, 1);
     } else if (role === "guest") {
       sendTo(playerConnection, { type: "rotate", direction });
+    }
+  }
+
+  function animateBoardAction(previousBoard, actionEvent) {
+    if (!previousBoard || !actionEvent || !Number.isInteger(actionEvent.id)) return;
+    if (actionEvent.id <= lastRenderedActionId) return;
+    lastRenderedActionId = actionEvent.id;
+
+    const boardWidth = boardEl.clientWidth;
+    const boardHeight = boardEl.clientHeight;
+    const cellWidth = boardWidth / SIZE;
+    const cellHeight = boardHeight / SIZE;
+
+    if (actionEvent.type === "place") {
+      const index = actionEvent.targetIndex;
+      const cell = cells[index];
+      if (!cell || gameState.board[index] === 0) return;
+
+      const row = Math.floor(index / SIZE);
+      cell.style.setProperty("--drop-start", (-cellHeight * (row + 1)) + "px");
+      cell.classList.remove("animate-drop");
+      void cell.offsetWidth;
+      cell.classList.add("animate-drop");
+      window.setTimeout(() => {
+        cell.classList.remove("animate-drop");
+        cell.style.removeProperty("--drop-start");
+      }, 520);
+      return;
+    }
+
+    if (actionEvent.type === "rotate" && Array.isArray(actionEvent.transfers)) {
+      actionEvent.transfers.forEach((transfer) => {
+        if (transfer.fromIndex === transfer.toIndex) return;
+        const target = cells[transfer.toIndex];
+        if (!target || gameState.board[transfer.toIndex] !== transfer.color) return;
+
+        const fromRow = Math.floor(transfer.fromIndex / SIZE);
+        const fromCol = transfer.fromIndex % SIZE;
+        const toRow = Math.floor(transfer.toIndex / SIZE);
+        const toCol = transfer.toIndex % SIZE;
+
+        target.style.setProperty("--shift-x", ((fromCol - toCol) * cellWidth) + "px");
+        target.style.setProperty("--shift-y", ((fromRow - toRow) * cellHeight) + "px");
+        target.classList.remove("animate-shift");
+        void target.offsetWidth;
+        target.classList.add("animate-shift");
+        window.setTimeout(() => {
+          target.classList.remove("animate-shift");
+          target.style.removeProperty("--shift-x");
+          target.style.removeProperty("--shift-y");
+        }, 520);
+      });
     }
   }
 
@@ -910,7 +1012,7 @@
     $("clock-number").textContent = formatDuration(finishAt - startAt);
   }
 
-  function render() {
+  function render(previousBoard = null, actionEvent = null) {
     if (!gameState) return;
 
     const isCountdown = gameState.status === "countdown";
@@ -918,15 +1020,19 @@
     const isFinished = !isCountdown && !isPlaying;
     const isSpectator = role === "spectator";
     const myColor = role === "host" ? 1 : (role === "guest" ? 2 : 0);
-    const canAct = connected && isPlaying && !isSpectator;
+    const isMyTurn = myColor !== 0 && gameState.currentTurn === myColor;
+    const turnName = gameState.currentTurn === 1 ? "黒" : "白";
+    const canAct = connected && isPlaying && !isSpectator && isMyTurn;
 
     $("countdown-overlay").hidden = !isCountdown;
     $("turn-kicker").textContent = isCountdown
       ? "GET READY"
-      : (isPlaying ? (isSpectator ? "SPECTATOR MODE" : "GRAVITY GOMOKU") : "GAME OVER");
+      : (isPlaying ? (isSpectator ? "SPECTATOR MODE" : (isMyTurn ? "YOUR TURN" : "OPPONENT TURN")) : "GAME OVER");
     $("turn-title").textContent = isCountdown
       ? "まもなく開始"
-      : (isPlaying ? (isSpectator ? "重力あり五目並べを観戦中" : "置くか、盤を回すか") : "対局終了");
+      : (isPlaying
+        ? (isSpectator ? turnName + "の手番" : (isMyTurn ? "あなたの手番：コマを置くか盤を回す" : turnName + "の手番：お待ちください"))
+        : "対局終了");
     $("turn-panel").style.borderColor = isCountdown ? "#806342" : (isPlaying ? "#806342" : "#303438");
     $("action-count").textContent = String(gameState.actionCount || 0) + " ACTIONS";
     $("stone-count").textContent = String(gameState.stoneCount || 0) + " STONES";
@@ -960,6 +1066,8 @@
 
     $("rotate-left-button").disabled = !canAct;
     $("rotate-right-button").disabled = !canAct;
+
+    animateBoardAction(previousBoard, actionEvent);
 
     const resultPanel = $("result-panel");
     resultPanel.hidden = !isFinished;
