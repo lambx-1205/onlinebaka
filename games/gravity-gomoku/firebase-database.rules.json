@@ -1,0 +1,60 @@
+{
+  "rules": {
+    "onlinebaka": {
+      "fast-gomoku": {
+        "rooms": {
+          ".read": true,
+          "$roomCode": {
+            ".write": "auth != null",
+            ".validate": "newData.hasChildren(['code', 'peerId', 'status', 'createdAt', 'lastSeen'])",
+            "code": {
+              ".validate": "newData.isString() && newData.val() === $roomCode"
+            },
+            "peerId": {
+              ".validate": "newData.isString()"
+            },
+            "status": {
+              ".validate": "newData.val() === 'waiting'"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "lastSeen": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "gravity-gomoku": {
+        "rooms": {
+          ".read": true,
+          "$roomCode": {
+            ".write": "auth != null",
+            ".validate": "newData.hasChildren(['code', 'peerId', 'status', 'createdAt', 'lastSeen'])",
+            "code": {
+              ".validate": "newData.isString() && newData.val() === $roomCode"
+            },
+            "peerId": {
+              ".validate": "newData.isString()"
+            },
+            "status": {
+              ".validate": "newData.val() === 'waiting'"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "lastSeen": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    }
+  }
+}
