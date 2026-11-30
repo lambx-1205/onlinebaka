@@ -1151,7 +1151,13 @@
             });
           }).then(() => {
             completeBoardAnimation(actionLayer, hidden);
+          }).catch((error) => {
+            console.error("Could not finish gravity drop:", error);
+            completeBoardAnimation(actionLayer, hidden);
           });
+        }).catch((error) => {
+          console.error("Could not finish board rotation:", error);
+          completeBoardAnimation(actionLayer, hidden);
         });
       } catch (error) {
         console.error("Could not animate board rotation:", error);
