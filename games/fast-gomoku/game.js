@@ -3,6 +3,7 @@
 
   const SIZE = 15;
   const CELL_COUNT = SIZE * SIZE;
+  const COUNTDOWN_MS = 4000;
   const PEER_PREFIX = "ob-gomoku-";
   const ROOM_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -16,12 +17,18 @@
   const boardEl = $("board");
   const cells = [];
   let peer = null;
-  let connection = null;
+  let playerConnection = null;
+  const spectatorConnections = new Map();
+
   let role = null;
   let roomCode = "";
   let connected = false;
   let gameState = null;
-  let elapsedTimerId = null;
+  let spectatorCount = 0;
+  let tickerId = null;
+  let localCountdownEndsAt = null;
+  let localGameStartedAt = null;
+  let localGameFinishedAt = null;
 
   function showView(name) {
     Object.keys(views).forEach((key) => {
@@ -60,18 +67,82 @@
     boardEl.appendChild(fragment);
   }
 
-  function makeNewState() {
+  function makeCountdownState() {
+    const countdownEndsAt = Date.now() + COUNTDOWN_MS;
     return {
       board: Array(CELL_COUNT).fill(0),
-      status: "playing",
+      status: "countdown",
       winner: 0,
       moveCount: 0,
       lastMove: -1,
       winningCells: [],
-      startedAt: Date.now(),
+      countdownEndsAt,
+      startedAt: countdownEndsAt,
       finishedAt: null,
       endReason: ""
     };
+  }
+
+  function cloneState() {
+    return gameState ? JSON.parse(JSON.stringify(gameState)) : null;
+  }
+
+  function sendTo(connection, message) {
+    if (!connection || !connection.open) return false;
+    try {
+      connection.send(message);
+      return true;
+    } catch (error) {
+      console.warn("Could not send message:", error);
+      return false;
+    }
+  }
+
+  function getOpenSpectatorCount() {
+    let count = 0;
+    spectatorConnections.forEach((connection) => {
+      if (connection && connection.open) count += 1;
+    });
+    return count;
+  }
+
+  function updateWaitingAudience(count) {
+    spectatorCount = Number.isFinite(count) ? count : getOpenSpectatorCount();
+    $("waiting-spectator-count").textContent = String(spectatorCount);
+    $("waiting-audience").hidden = spectatorCount === 0;
+    $("spectator-count").textContent = String(spectatorCount);
+  }
+
+  function sendLobbyTo(connection) {
+    sendTo(connection, {
+      type: "lobby",
+      spectatorCount: getOpenSpectatorCount(),
+      playerConnected: Boolean(playerConnection && playerConnection.open)
+    });
+  }
+
+  function broadcastLobby() {
+    const count = getOpenSpectatorCount();
+    updateWaitingAudience(count);
+    spectatorConnections.forEach((connection) => sendLobbyTo(connection));
+  }
+
+  function sendStateTo(connection) {
+    if (!gameState) {
+      sendLobbyTo(connection);
+      return;
+    }
+    sendTo(connection, {
+      type: "state",
+      state: cloneState(),
+      serverNow: Date.now(),
+      spectatorCount: getOpenSpectatorCount()
+    });
+  }
+
+  function broadcastState() {
+    if (playerConnection && playerConnection.open) sendStateTo(playerConnection);
+    spectatorConnections.forEach((connection) => sendStateTo(connection));
   }
 
   function cleanUp() {
@@ -79,15 +150,26 @@
     gameState = null;
     role = null;
     roomCode = "";
+    localCountdownEndsAt = null;
+    localGameStartedAt = null;
+    localGameFinishedAt = null;
+    spectatorCount = 0;
 
-    if (elapsedTimerId) {
-      window.clearInterval(elapsedTimerId);
-      elapsedTimerId = null;
+    if (tickerId) {
+      window.clearInterval(tickerId);
+      tickerId = null;
     }
-    if (connection) {
+
+    if (playerConnection) {
+      try { playerConnection.close(); } catch (_) {}
+    }
+    playerConnection = null;
+
+    spectatorConnections.forEach((connection) => {
       try { connection.close(); } catch (_) {}
-    }
-    connection = null;
+    });
+    spectatorConnections.clear();
+
     if (peer) {
       try { peer.destroy(); } catch (_) {}
     }
@@ -103,12 +185,92 @@
   }
 
   function showWaiting(code, isHost, message) {
-    $("waiting-eyebrow").textContent = isHost ? "ROOM CREATED" : "JOINING ROOM";
-    $("waiting-title").textContent = isHost ? "対戦相手を待っています" : "部屋に接続しています";
+    $("waiting-eyebrow").textContent = isHost
+      ? "ROOM CREATED"
+      : (role === "spectator" ? "SPECTATOR" : "JOINING ROOM");
+    $("waiting-title").textContent = isHost
+      ? "対戦相手を待っています"
+      : (role === "spectator" ? "試合の開始を待っています" : "部屋に接続しています");
     $("room-code-wrap").hidden = !isHost;
     $("room-code").textContent = code || "------";
     $("waiting-status").textContent = message || "";
+    $("waiting-audience").hidden = true;
     showView("waiting");
+  }
+
+  function handleIncomingConnection(incoming) {
+    const requestedMode = incoming.metadata && incoming.metadata.mode === "spectator"
+      ? "spectator"
+      : "player";
+
+    if (requestedMode === "player") {
+      if (playerConnection) {
+        incoming.on("open", () => {
+          sendTo(incoming, { type: "rejected", reason: "room-full" });
+          window.setTimeout(() => incoming.close(), 150);
+        });
+        return;
+      }
+
+      playerConnection = incoming;
+      incoming.on("data", handleHostPlayerMessage);
+      incoming.on("open", () => {
+        connected = true;
+        gameState = makeCountdownState();
+        localCountdownEndsAt = gameState.countdownEndsAt;
+        localGameStartedAt = null;
+        localGameFinishedAt = null;
+        $("room-mini-code").textContent = roomCode;
+        $("connection-label").textContent = "CONNECTED";
+        $("connection-dot").style.background = "#80ae87";
+        $("game-notice").textContent = "";
+        showView("game");
+        startTicker();
+        publishState();
+        broadcastLobby();
+      });
+      incoming.on("close", () => handlePlayerDisconnect(incoming));
+      incoming.on("error", () => handlePlayerDisconnect(incoming));
+      return;
+    }
+
+    const spectatorId = incoming.peer || ("spectator-" + Math.random().toString(36).slice(2));
+    spectatorConnections.set(spectatorId, incoming);
+
+    incoming.on("open", () => {
+      sendTo(incoming, { type: "assigned", role: "spectator" });
+      if (gameState) sendStateTo(incoming);
+      else sendLobbyTo(incoming);
+      broadcastLobby();
+    });
+    incoming.on("close", () => removeSpectator(spectatorId, incoming));
+    incoming.on("error", () => removeSpectator(spectatorId, incoming));
+  }
+
+  function removeSpectator(id, connection) {
+    if (spectatorConnections.get(id) !== connection) return;
+    spectatorConnections.delete(id);
+    broadcastLobby();
+    if (gameState) publishState();
+  }
+
+  function handlePlayerDisconnect(disconnectedConnection) {
+    if (playerConnection !== disconnectedConnection) return;
+    playerConnection = null;
+    connected = false;
+
+    if (gameState && (gameState.status === "playing" || gameState.status === "countdown")) {
+      gameState.status = "abandoned";
+      gameState.winner = 0;
+      gameState.finishedAt = Date.now();
+      gameState.endReason = "disconnect";
+      localGameFinishedAt = Date.now();
+      publishState();
+    } else {
+      broadcastLobby();
+    }
+    $("connection-label").textContent = "PLAYER DISCONNECTED";
+    $("connection-dot").style.background = "#e37d70";
   }
 
   function startHost() {
@@ -132,18 +294,10 @@
 
     peer.on("open", () => {
       $("waiting-status").textContent = "コードを友達に送ってください。";
+      updateWaitingAudience(0);
     });
 
-    peer.on("connection", (incoming) => {
-      if (connection || connected) {
-        incoming.close();
-        return;
-      }
-      connection = incoming;
-      connection.on("data", handleHostMessage);
-      connection.on("close", handleDisconnect);
-      connection.on("error", handleDisconnect);
-    });
+    peer.on("connection", handleIncomingConnection);
 
     peer.on("error", (error) => {
       console.error("PeerJS:", error);
@@ -155,7 +309,7 @@
     });
   }
 
-  function joinRoom(rawCode) {
+  function joinRoom(rawCode, mode) {
     if (typeof window.Peer !== "function") {
       setMenuError("通信ライブラリを読み込めませんでした。ページを再読み込みしてください。");
       return;
@@ -168,9 +322,9 @@
     }
 
     cleanUp();
-    role = "guest";
+    role = mode === "spectator" ? "spectator" : "guest";
     roomCode = code;
-    showWaiting("", false, "通信サーバーに接続しています…");
+    showWaiting("", false, role === "spectator" ? "観戦席に接続しています…" : "通信サーバーに接続しています…");
 
     try {
       peer = new window.Peer();
@@ -181,15 +335,23 @@
     }
 
     peer.on("open", () => {
-      $("waiting-status").textContent = "相手の部屋を探しています…";
-      connection = peer.connect(peerRoomId(code), { reliable: true });
-      connection.on("open", () => {
-        $("waiting-status").textContent = "対戦相手に接続しました。";
-        connection.send({ type: "join" });
+      $("waiting-status").textContent = role === "spectator"
+        ? "部屋を探しています…"
+        : "対戦相手の部屋を探しています…";
+
+      playerConnection = peer.connect(peerRoomId(code), {
+        reliable: true,
+        metadata: { mode: role === "spectator" ? "spectator" : "player" }
       });
-      connection.on("data", handleGuestMessage);
-      connection.on("close", handleDisconnect);
-      connection.on("error", handleDisconnect);
+
+      playerConnection.on("open", () => {
+        $("waiting-status").textContent = role === "spectator"
+          ? "観戦席に接続しました。"
+          : "対戦相手に接続しました。";
+      });
+      playerConnection.on("data", handleClientMessage);
+      playerConnection.on("close", handleClientDisconnect);
+      playerConnection.on("error", handleClientDisconnect);
     });
 
     peer.on("error", (error) => {
@@ -202,73 +364,117 @@
     });
   }
 
-  function handleHostMessage(message) {
+  function handleHostPlayerMessage(message) {
+    if (!message || typeof message !== "object" || !connected) return;
+
+    if (message.type === "move") {
+      applyMove(Number(message.index), 2);
+    } else if (message.type === "rematch" && gameState && gameState.status !== "playing" && gameState.status !== "countdown") {
+      beginRound();
+    }
+  }
+
+  function handleClientMessage(message) {
     if (!message || typeof message !== "object") return;
 
-    if (message.type === "join") {
-      if (connected) return;
-      connected = true;
-      gameState = makeNewState();
-      $("room-mini-code").textContent = roomCode;
-      $("connection-label").textContent = "CONNECTED";
-      $("connection-dot").style.background = "#80ae87";
-      $("game-notice").textContent = "";
-      showView("game");
-      startElapsedTimer();
-      publishState();
+    if (message.type === "rejected") {
+      if (message.reason === "room-full") {
+        $("waiting-status").textContent = "この部屋の対戦枠は埋まっています。観戦モードで入り直してください。";
+      } else {
+        $("game-notice").textContent = message.reason === "occupied"
+          ? "そこにはもう石が置かれている。"
+          : "その操作は受け付けられませんでした。";
+      }
       return;
     }
 
-    if (!connected || !gameState) return;
-
-    if (message.type === "move") {
-      const index = Number(message.index);
-      applyMove(index, 2);
-    } else if (message.type === "rematch" && gameState.status !== "playing") {
-      gameState = makeNewState();
-      $("game-notice").textContent = "";
-      startElapsedTimer();
-      publishState();
+    if (message.type === "lobby") {
+      connected = true;
+      updateWaitingAudience(message.spectatorCount);
+      if (role === "spectator") {
+        showWaiting("", false, message.playerConnected
+          ? "対戦者の準備を待っています…"
+          : "対戦者が入室すると試合が始まります。");
+      }
+      return;
     }
-  }
 
-  function handleGuestMessage(message) {
-    if (!message || typeof message !== "object") return;
+    if (message.type === "assigned") {
+      if (message.role === "spectator") role = "spectator";
+      connected = true;
+      return;
+    }
 
     if (message.type === "state" && message.state) {
-      gameState = message.state;
-      connected = true;
-      $("room-mini-code").textContent = roomCode;
-      $("connection-label").textContent = "CONNECTED";
-      $("connection-dot").style.background = "#80ae87";
-      $("game-notice").textContent = "";
-      showView("game");
-      startElapsedTimer();
-      render();
-    } else if (message.type === "rejected") {
-      $("game-notice").textContent = message.reason === "occupied"
-        ? "そこにはもう石が置かれている。"
-        : "その着手は受け付けられませんでした。";
+      receiveState(message);
     }
   }
 
-  function handleDisconnect() {
-    if (!connected && !connection) return;
+  function receiveState(message) {
+    const previousStatus = gameState ? gameState.status : null;
+    gameState = message.state;
+    connected = true;
+    updateWaitingAudience(message.spectatorCount);
+
+    const serverNow = Number.isFinite(message.serverNow) ? message.serverNow : Date.now();
+
+    if (gameState.status === "countdown") {
+      const remaining = Math.max(0, gameState.countdownEndsAt - serverNow);
+      localCountdownEndsAt = Date.now() + remaining;
+      localGameStartedAt = null;
+      localGameFinishedAt = null;
+    } else if (gameState.status === "playing") {
+      localCountdownEndsAt = null;
+      if (previousStatus !== "playing" || localGameStartedAt === null) {
+        const elapsedBeforeSnapshot = Math.max(0, serverNow - gameState.startedAt);
+        localGameStartedAt = Date.now() - elapsedBeforeSnapshot;
+      }
+      localGameFinishedAt = null;
+    } else {
+      localCountdownEndsAt = null;
+      if (gameState.finishedAt) {
+        const elapsedAfterFinish = Math.max(0, serverNow - gameState.finishedAt);
+        localGameFinishedAt = Date.now() - elapsedAfterFinish;
+      }
+    }
+
+    $("room-mini-code").textContent = roomCode;
+    $("connection-label").textContent = role === "spectator" ? "SPECTATING" : "CONNECTED";
+    $("connection-dot").style.background = "#80ae87";
+    $("game-notice").textContent = "";
+    showView("game");
+    startTicker();
+    render();
+  }
+
+  function handleClientDisconnect() {
     connected = false;
     $("connection-label").textContent = "DISCONNECTED";
     $("connection-dot").style.background = "#e37d70";
-    $("game-notice").textContent = "通信が切断されました。ゲームを退出して、部屋を作り直してください。";
-    render();
+    if (views.game.hidden) {
+      $("waiting-status").textContent = "接続が切れました。部屋コードを確認して入り直してください。";
+    } else {
+      $("game-notice").textContent = "通信が切断されました。ページを退出して入り直してください。";
+      render();
+    }
+  }
+
+  function beginRound() {
+    if (!connected || !playerConnection || !playerConnection.open) return;
+    gameState = makeCountdownState();
+    localCountdownEndsAt = gameState.countdownEndsAt;
+    localGameStartedAt = null;
+    localGameFinishedAt = null;
+    $("game-notice").textContent = "";
+    showView("game");
+    startTicker();
+    publishState();
   }
 
   function publishState() {
+    updateWaitingAudience(getOpenSpectatorCount());
     render();
-    if (connection && connection.open) {
-      connection.send({
-        type: "state",
-        state: JSON.parse(JSON.stringify(gameState))
-      });
-    }
+    broadcastState();
   }
 
   function getWinningCells(index, color) {
@@ -302,18 +508,14 @@
 
   function applyMove(index, color) {
     if (!gameState || !connected || gameState.status !== "playing") {
-      if (color === 2 && connection && connection.open) {
-        connection.send({ type: "rejected", reason: "finished" });
-      }
+      if (color === 2) sendTo(playerConnection, { type: "rejected", reason: "not-playing" });
       return false;
     }
 
     if (!Number.isInteger(index) || index < 0 || index >= CELL_COUNT) return false;
 
     if (gameState.board[index] !== 0) {
-      if (color === 2 && connection && connection.open) {
-        connection.send({ type: "rejected", reason: "occupied" });
-      }
+      if (color === 2) sendTo(playerConnection, { type: "rejected", reason: "occupied" });
       return false;
     }
 
@@ -328,11 +530,13 @@
       gameState.winningCells = winningCells;
       gameState.finishedAt = Date.now();
       gameState.endReason = "five";
+      localGameFinishedAt = Date.now();
     } else if (gameState.moveCount >= CELL_COUNT) {
       gameState.status = "draw";
       gameState.winner = 0;
       gameState.finishedAt = Date.now();
       gameState.endReason = "draw";
+      localGameFinishedAt = Date.now();
     }
 
     publishState();
@@ -340,50 +544,92 @@
   }
 
   function requestMove(index) {
-    if (!connected || !gameState || gameState.status !== "playing") return;
+    if (!connected || !gameState || gameState.status !== "playing" || role === "spectator") return;
     if (!Number.isInteger(index) || gameState.board[index] !== 0) return;
 
     if (role === "host") {
       applyMove(index, 1);
-    } else if (role === "guest" && connection && connection.open) {
-      connection.send({ type: "move", index: index });
+    } else if (role === "guest") {
+      sendTo(playerConnection, { type: "move", index });
     }
   }
 
-  function startElapsedTimer() {
-    if (elapsedTimerId) return;
-    elapsedTimerId = window.setInterval(updateElapsed, 200);
-    updateElapsed();
+  function startTicker() {
+    if (tickerId) return;
+    tickerId = window.setInterval(tick, 50);
+    tick();
   }
 
-  function updateElapsed() {
-    if (!gameState) {
+  function tick() {
+    if (role === "host" && gameState && gameState.status === "countdown" && Date.now() >= gameState.countdownEndsAt) {
+      gameState.status = "playing";
+      gameState.startedAt = gameState.countdownEndsAt;
+      gameState.countdownEndsAt = null;
+      localCountdownEndsAt = null;
+      localGameStartedAt = Date.now();
+      publishState();
+      return;
+    }
+    updateClock();
+  }
+
+  function formatDuration(milliseconds) {
+    const secondsTotal = Math.max(0, Math.floor(milliseconds / 1000));
+    const minutes = String(Math.floor(secondsTotal / 60)).padStart(2, "0");
+    const seconds = String(secondsTotal % 60).padStart(2, "0");
+    return minutes + ":" + seconds;
+  }
+
+  function updateClock() {
+    if (!gameState) return;
+
+    if (gameState.status === "countdown") {
+      const endAt = role === "host" ? gameState.countdownEndsAt : localCountdownEndsAt;
+      const remaining = Math.max(0, (endAt || Date.now()) - Date.now());
+      const countdownNumber = Math.max(0, Math.ceil(remaining / 1000) - 1);
+      $("countdown-number").textContent = String(countdownNumber);
+      $("clock-label").textContent = "START";
       $("clock-number").textContent = "00:00";
       return;
     }
 
-    const end = gameState.finishedAt || Date.now();
-    const elapsedSeconds = Math.max(0, Math.floor((end - gameState.startedAt) / 1000));
-    const minutes = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
-    const seconds = String(elapsedSeconds % 60).padStart(2, "0");
-    $("clock-number").textContent = minutes + ":" + seconds;
+    if (gameState.status === "playing") {
+      const startAt = localGameStartedAt || Date.now();
+      $("clock-label").textContent = "TIME";
+      $("clock-number").textContent = formatDuration(Date.now() - startAt);
+      return;
+    }
+
+    const finishAt = localGameFinishedAt || Date.now();
+    const startAt = localGameStartedAt || finishAt;
+    $("clock-label").textContent = "TIME";
+    $("clock-number").textContent = formatDuration(finishAt - startAt);
   }
 
   function render() {
     if (!gameState) return;
 
-    const myColor = role === "host" ? 1 : 2;
+    const isCountdown = gameState.status === "countdown";
     const isPlaying = gameState.status === "playing";
+    const isFinished = !isCountdown && !isPlaying;
+    const isSpectator = role === "spectator";
+    const myColor = role === "host" ? 1 : (role === "guest" ? 2 : 0);
 
-    $("turn-kicker").textContent = isPlaying ? "SIMULTANEOUS BATTLE" : "GAME OVER";
-    $("turn-title").textContent = isPlaying ? "両者同時に着手" : "対局終了";
-    $("turn-panel").style.borderColor = isPlaying ? "#806342" : "#303438";
+    $("countdown-overlay").hidden = !isCountdown;
+    $("turn-kicker").textContent = isCountdown
+      ? "GET READY"
+      : (isPlaying ? (isSpectator ? "SPECTATOR MODE" : "SIMULTANEOUS BATTLE") : "GAME OVER");
+    $("turn-title").textContent = isCountdown
+      ? "まもなく開始"
+      : (isPlaying ? (isSpectator ? "観戦中" : "両者同時に着手") : "対局終了");
+    $("turn-panel").style.borderColor = isCountdown ? "#806342" : (isPlaying ? "#806342" : "#303438");
     $("move-count").textContent = gameState.moveCount + " MOVES";
 
-    $("black-player-name").textContent = myColor === 1 ? "あなた" : "相手";
-    $("white-player-name").textContent = myColor === 2 ? "あなた" : "相手";
-    $("black-indicator").classList.toggle("active", isPlaying && connected);
-    $("white-indicator").classList.toggle("active", isPlaying && connected);
+    $("black-player-name").textContent = myColor === 1 ? "あなた" : "黒 / ホスト";
+    $("white-player-name").textContent = myColor === 2 ? "あなた" : "白 / ゲスト";
+    $("black-indicator").classList.toggle("active", connected);
+    $("white-indicator").classList.toggle("active", connected);
+    $("spectator-count").textContent = String(spectatorCount);
 
     for (let i = 0; i < CELL_COUNT; i += 1) {
       const cell = cells[i];
@@ -392,7 +638,7 @@
       cell.classList.toggle("white", value === 2);
       cell.classList.toggle("last-move", gameState.lastMove === i);
       cell.classList.toggle("winning", gameState.winningCells.includes(i));
-      cell.disabled = !connected || !isPlaying || value !== 0;
+      cell.disabled = !connected || !isPlaying || isSpectator || value !== 0;
 
       if (value === 1) {
         cell.setAttribute("aria-label", "黒 " + (Math.floor(i / SIZE) + 1) + "行 " + (i % SIZE + 1) + "列");
@@ -404,25 +650,30 @@
     }
 
     const resultPanel = $("result-panel");
-    resultPanel.hidden = isPlaying;
-    if (!isPlaying) {
+    resultPanel.hidden = !isFinished;
+    $("rematch-button").hidden = isSpectator;
+    if (isFinished) {
       if (gameState.status === "draw") {
         $("result-title").textContent = "引き分け";
         $("result-detail").textContent = "盤面が全部埋まった。";
+      } else if (gameState.status === "abandoned") {
+        $("result-title").textContent = "通信終了";
+        $("result-detail").textContent = "対戦者が退出しました。";
       } else {
-        $("result-title").textContent = gameState.winner === myColor ? "勝利" : "敗北";
-        $("result-detail").textContent = gameState.winner === myColor
+        $("result-title").textContent = gameState.winner === myColor && !isSpectator ? "勝利" : "敗北";
+        if (isSpectator) $("result-title").textContent = "試合終了";
+        $("result-detail").textContent = gameState.winner === myColor && !isSpectator
           ? "先に5つ並べた。"
-          : "相手に先を越された。";
+          : (isSpectator ? "対局を観戦しました。" : "相手に先を越された。");
       }
       $("rematch-button").textContent = role === "host" ? "もう一局" : "再戦を申し込む";
     }
 
     if (connected) {
       $("connection-dot").style.background = "#80ae87";
-      $("connection-label").textContent = "CONNECTED";
+      $("connection-label").textContent = isSpectator ? "SPECTATING" : "CONNECTED";
     }
-    updateElapsed();
+    updateClock();
   }
 
   $("create-room-button").addEventListener("click", startHost);
@@ -430,7 +681,12 @@
   $("join-form").addEventListener("submit", (event) => {
     event.preventDefault();
     setMenuError("");
-    joinRoom($("room-code-input").value);
+    joinRoom($("room-code-input").value, "player");
+  });
+
+  $("spectate-button").addEventListener("click", () => {
+    setMenuError("");
+    joinRoom($("room-code-input").value, "spectator");
   });
 
   $("room-code-input").addEventListener("input", () => {
@@ -450,14 +706,11 @@
   $("leave-game-button").addEventListener("click", goHome);
 
   $("rematch-button").addEventListener("click", () => {
-    if (!connected || !gameState || gameState.status === "playing") return;
+    if (!connected || !gameState || gameState.status === "playing" || gameState.status === "countdown") return;
     if (role === "host") {
-      gameState = makeNewState();
-      $("game-notice").textContent = "";
-      startElapsedTimer();
-      publishState();
-    } else if (connection && connection.open) {
-      connection.send({ type: "rematch" });
+      beginRound();
+    } else if (role === "guest") {
+      sendTo(playerConnection, { type: "rematch" });
       $("game-notice").textContent = "相手の返答を待っています。";
     }
   });
