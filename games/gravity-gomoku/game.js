@@ -957,7 +957,7 @@
   }
 
   // 落下中は速度が連続的に増す。途中で減速・再加速する段階曲線は使わない。
-  function easeInCubic(progress) {
+  function easeInQuad(progress) {
     return progress * progress;
   }
 
@@ -1073,7 +1073,7 @@
 
       const landingDistance = (row + 1) * cellHeight;
       animateFrames(820, (progress) => {
-        const fallProgress = easeInCubic(progress);
+        const fallProgress = easeInQuad(progress);
         const scale = 0.92 + 0.08 * Math.min(1, progress / 0.82);
         stone.style.transform =
           "translate3d(0, " + (landingDistance * fallProgress) + "px, 0) scale(" + scale + ")";
@@ -1145,7 +1145,7 @@
               const localProgress = item.duration > 0
                 ? Math.min(1, elapsed / item.duration)
                 : 1;
-              const fall = easeInCubic(localProgress);
+              const fall = easeInQuad(localProgress);
               item.stone.style.transform =
                 "translate3d(0, " + (item.distance * cellHeight * fall) + "px, 0)";
             });
