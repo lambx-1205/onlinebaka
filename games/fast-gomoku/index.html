@@ -6,6 +6,10 @@
   <meta name="theme-color" content="#101112">
   <title>早打ち五目並べ | onlinebaka</title>
   <link rel="stylesheet" href="./style.css">
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js" defer></script>
+  <script src="./firebase-config.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" defer></script>
   <script src="./game.js" defer></script>
 </head>
@@ -46,6 +50,19 @@
             <button class="spectate-button" id="spectate-button" type="button">観戦する <span>↗</span></button>
           </article>
         </div>
+
+        <section class="room-list-panel" aria-label="現在募集中の部屋">
+          <div class="room-list-heading">
+            <div class="room-list-title">
+              <span class="section-label">OPEN ROOMS</span>
+              <strong id="room-list-count">0</strong>
+            </div>
+            <button class="refresh-rooms-button" id="refresh-rooms-button" type="button" aria-label="部屋一覧を更新">↻</button>
+          </div>
+          <p class="room-list-status" id="room-list-status" role="status">部屋一覧を読み込んでいます…</p>
+          <div class="room-list" id="room-list"></div>
+        </section>
+
         <p class="menu-error" id="menu-error" role="alert"></p>
       </section>
 
