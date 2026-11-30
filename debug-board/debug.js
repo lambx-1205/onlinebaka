@@ -12,7 +12,7 @@
   function createGridLines() {
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     const inset = 50;
-    const end = 1350;
+    const end = 1450;
     const step = 100;
     const commands = [];
     for (let index = 0; index < SIZE; index += 1) {
