@@ -242,8 +242,12 @@
 
     incoming.on("open", () => {
       sendTo(incoming, { type: "assigned", role: "spectator" });
-      if (gameState) broadcastState();
-      else broadcastLobby();
+      if (gameState) {
+        updateWaitingAudience(getOpenSpectatorCount());
+        broadcastState();
+      } else {
+        broadcastLobby();
+      }
     });
     incoming.on("close", () => removeSpectator(spectatorId, incoming));
     incoming.on("error", () => removeSpectator(spectatorId, incoming));
