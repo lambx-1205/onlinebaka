@@ -53,6 +53,11 @@
     $("room-list-status").textContent = message;
   }
 
+  function firebaseErrorLabel(error) {
+    const detail = error && (error.code || error.message);
+    return String(detail || "unknown").slice(0, 120);
+  }
+
   function renderRoomList(snapshot) {
     const roomList = $("room-list");
     const rooms = [];
@@ -129,8 +134,12 @@
       config.appId &&
       !String(config.appId).includes("YOUR_");
 
-    if (!window.firebase || !configReady) {
-      setRoomListStatus("Firebase設定待ち：firebase-config.js を設定してください。");
+    if (!window.firebase) {
+      setRoomListStatus("Firebase SDKを読み込めません。ページを再読み込みしてください。");
+      return;
+    }
+    if (!configReady) {
+      setRoomListStatus("Firebase設定待ち：firebase-config.js の内容を確認してください。");
       return;
     }
 
@@ -145,17 +154,17 @@
           renderRoomList,
           (error) => {
             console.error("Room directory read failed:", error);
-            setRoomListStatus("部屋一覧を読み込めません。FirebaseのDatabase Rulesを確認してください。");
+            setRoomListStatus("データベース読込エラー: " + firebaseErrorLabel(error));
           }
         );
         if (role === "host" && peer && !playerConnection) registerOwnRoom();
       }).catch((error) => {
         console.error("Firebase anonymous sign-in failed:", error);
-        setRoomListStatus("部屋一覧に接続できません。Firebaseの匿名認証設定を確認してください。");
+        setRoomListStatus("Firebase匿名認証エラー: " + firebaseErrorLabel(error));
       });
     } catch (error) {
       console.error("Firebase initialization failed:", error);
-      setRoomListStatus("Firebase設定を確認してください。");
+      setRoomListStatus("Firebase初期化エラー: " + firebaseErrorLabel(error));
     }
   }
 
@@ -197,7 +206,8 @@
       $("waiting-status").textContent = "部屋一覧にも募集中として表示中です。";
     } catch (error) {
       console.error("Room registration failed:", error);
-      setRoomListStatus("部屋一覧への登録に失敗しました。FirebaseのDatabase Rulesを確認してください。");
+      setRoomListStatus("部屋登録エラー: " + firebaseErrorLabel(error));
+      $("waiting-status").textContent = "部屋一覧への登録に失敗しました: " + firebaseErrorLabel(error);
       if (ownRoomRef === ref) {
         ownRoomRef = null;
         ownRoomCode = "";
@@ -887,7 +897,7 @@
       .then(renderRoomList)
       .catch((error) => {
         console.error("Room refresh failed:", error);
-        setRoomListStatus("部屋一覧を更新できませんでした。");
+        setRoomListStatus("部屋一覧の更新エラー: " + firebaseErrorLabel(error));
       })
       .finally(() => {
         $("refresh-rooms-button").disabled = false;
