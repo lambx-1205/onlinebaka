@@ -1,6 +1,13 @@
 (() => {
   "use strict";
 
+  window.ONLINEBAKA_GAME_ACTIVE = false;
+  window.addEventListener("beforeunload", (event) => {
+    if (!window.ONLINEBAKA_GAME_ACTIVE) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+
   const MODES = {
     "fast-gomoku": {
       folder: "games/fast-gomoku",
