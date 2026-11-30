@@ -231,7 +231,6 @@
         showView("game");
         startTicker();
         publishState();
-        broadcastLobby();
       });
       incoming.on("close", () => handlePlayerDisconnect(incoming));
       incoming.on("error", () => handlePlayerDisconnect(incoming));
@@ -243,9 +242,8 @@
 
     incoming.on("open", () => {
       sendTo(incoming, { type: "assigned", role: "spectator" });
-      if (gameState) sendStateTo(incoming);
-      else sendLobbyTo(incoming);
-      broadcastLobby();
+      if (gameState) broadcastState();
+      else broadcastLobby();
     });
     incoming.on("close", () => removeSpectator(spectatorId, incoming));
     incoming.on("error", () => removeSpectator(spectatorId, incoming));
@@ -255,7 +253,6 @@
     if (spectatorConnections.get(id) !== connection) return;
     spectatorConnections.delete(id);
     broadcastLobby();
-    if (gameState) publishState();
   }
 
   function handlePlayerDisconnect(disconnectedConnection) {
@@ -394,12 +391,12 @@
 
     if (message.type === "lobby") {
       connected = true;
-      updateWaitingAudience(message.spectatorCount);
       if (role === "spectator") {
         showWaiting("", false, message.playerConnected
           ? "対戦者の準備を待っています…"
           : "対戦者が入室すると試合が始まります。");
       }
+      updateWaitingAudience(message.spectatorCount);
       return;
     }
 
