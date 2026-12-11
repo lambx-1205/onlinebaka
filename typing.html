@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101112">
+  <meta name="description" content="ローマ字入力の速度と正確性を測定するタイピング練習">
+  <title>タイピング特訓 | onlinebaka</title>
+  <link rel="stylesheet" href="css/typing.css">
+  <link rel="stylesheet" href="css/update-history.css">
+  <script src="typing.js" defer></script>
+</head>
+<body>
+  <div class="typing-shell">
+    <header class="typing-header">
+      <a class="wordmark" href="./" aria-label="onlinebaka home">online<span>baka</span></a>
+      <a class="back-link" href="./">ゲーム一覧へ戻る</a>
+    </header>
+
+    <main class="typing-main">
+      <div class="typing-heading">
+        <span class="section-label">004 / SOLO TRAINING</span>
+        <h1>タイピング特訓</h1>
+        <p>打鍵 10/s への道。速さだけでなく、正確さも測定する。</p>
+      </div>
+
+      <section class="typing-layout" aria-label="タイピング練習">
+        <div class="typing-main-column">
+          <section class="typing-card settings-card" aria-label="練習設定">
+            <div class="card-heading">
+              <span class="card-kicker">SESSION</span>
+              <span class="card-note">練習設定</span>
+            </div>
+            <div class="settings-row">
+              <label class="field">
+                <span>コース</span>
+                <select id="practice-mode">
+                  <option value="basic">基礎練習</option>
+                  <option value="words">単語練習</option>
+                  <option value="sentences">文章練習</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>計測時間</span>
+                <select id="session-duration">
+                  <option value="30">30秒</option>
+                  <option value="60" selected>60秒</option>
+                </select>
+              </label>
+            </div>
+            <div class="settings-actions">
+              <button class="primary-button" id="start-button" type="button">計測スタート</button>
+              <span class="settings-hint" id="session-status" aria-live="polite">設定を選んで開始してください。</span>
+            </div>
+          </section>
+
+          <section class="typing-card practice-card">
+            <div class="practice-topline">
+              <span class="card-kicker">TYPE THE ROMAJI</span>
+              <span class="prompt-count" id="prompt-count">CLEAR 0</span>
+            </div>
+            <div class="prompt-area" aria-live="polite">
+              <div class="prompt-japanese" id="prompt-japanese">定義を正確に理解する</div>
+              <div class="prompt-romaji" id="prompt-romaji">teigi wo seikaku ni rikai suru</div>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div class="progress-fill" id="prompt-progress"></div>
+            </div>
+            <label class="typing-input-label" for="typing-input">入力欄</label>
+            <input
+              id="typing-input"
+              class="typing-input"
+              type="text"
+              placeholder="スタートすると入力できます"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              inputmode="latin"
+              lang="en"
+              disabled
+            >
+            <div class="input-footer">
+              <span>英小文字で入力 · スペースも1打鍵</span>
+              <span id="input-progress">0 / 0</span>
+            </div>
+          </section>
+
+          <section class="typing-card result-card" id="result-panel" hidden aria-live="polite">
+            <div class="card-heading">
+              <span class="card-kicker">SESSION RESULT</span>
+              <span class="card-note">計測終了</span>
+            </div>
+            <div class="result-primary">
+              <div>
+                <span class="result-label">正確打鍵速度</span>
+                <strong id="result-kps">0.0</strong>
+                <span class="result-unit">KPS</span>
+              </div>
+              <div class="result-accuracy">
+                <span class="result-label">正確率</span>
+                <strong id="result-accuracy">0%</strong>
+              </div>
+            </div>
+            <div class="result-details">
+              <div><span>正確打鍵</span><strong id="result-correct">0</strong></div>
+              <div><span>総打鍵</span><strong id="result-total">0</strong></div>
+              <div><span>クリア課題</span><strong id="result-clears">0</strong></div>
+              <div><span>自己ベスト</span><strong id="result-best">0.0 KPS</strong></div>
+            </div>
+            <button class="secondary-button" id="retry-button" type="button">同じ設定でもう一度</button>
+          </section>
+        </div>
+
+        <aside class="typing-side-column">
+          <section class="typing-card stats-card" aria-label="現在の成績">
+            <div class="card-heading">
+              <span class="card-kicker">LIVE STATUS</span>
+              <span class="live-indicator"><i></i> LIVE</span>
+            </div>
+            <div class="timer-block">
+              <span class="stat-label">残り時間</span>
+              <strong id="time-left">60.0</strong>
+              <span class="stat-unit">SEC</span>
+            </div>
+            <div class="stat-grid">
+              <div class="stat-cell stat-cell--primary">
+                <span class="stat-label">正確打鍵速度</span>
+                <strong id="live-kps">0.0</strong>
+                <small>KPS</small>
+              </div>
+              <div class="stat-cell">
+                <span class="stat-label">正確率</span>
+                <strong id="live-accuracy">100</strong>
+                <small>%</small>
+              </div>
+              <div class="stat-cell">
+                <span class="stat-label">正確打鍵</span>
+                <strong id="live-correct">0</strong>
+                <small>KEYS</small>
+              </div>
+              <div class="stat-cell">
+                <span class="stat-label">総打鍵</span>
+                <strong id="live-total">0</strong>
+                <small>KEYS</small>
+              </div>
+            </div>
+          </section>
+
+          <section class="typing-card target-card">
+            <div class="card-heading">
+              <span class="card-kicker">TARGET</span>
+              <span class="card-note">目標値</span>
+            </div>
+            <div class="target-number">10.0 <span>KPS</span></div>
+            <div class="target-track"><span></span></div>
+            <p>正確率を保ったまま、正確打鍵速度 10.0 KPS を目指す。</p>
+          </section>
+
+          <section class="typing-card guide-card">
+            <div class="card-heading">
+              <span class="card-kicker">HOW TO</span>
+              <span class="card-note">操作方法</span>
+            </div>
+            <ol>
+              <li>コースと計測時間を選ぶ。</li>
+              <li>スタート後、表示されたローマ字を入力する。</li>
+              <li>課題を入力し終えると次へ進む。</li>
+              <li>終了後に速度と正確率を確認する。</li>
+            </ol>
+            <p class="guide-footnote">自己ベストはこのブラウザ内に保存される。</p>
+          </section>
+        </aside>
+      </section>
+    </main>
+
+    <footer class="typing-footer">
+      <span>onlinebaka / TYPING TRAINING</span>
+      <a href="./">HOME ↗</a>
+    </footer>
+
+    <details class="update-history">
+      <summary>
+        <span class="update-history__title">更新履歴</span>
+        <span class="update-history__latest">最終更新 2026.12.11 23:13</span>
+      </summary>
+      <ol class="update-history__list">
+        <li><time datetime="2026-12-11T23:13:00+09:00">2026.12.11 23:13</time><span>タイピング特訓を追加。基礎・単語・文章の3コースと速度計測に対応。</span></li>
+      </ol>
+    </details>
+  </div>
+</body>
+</html>
